@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="it">
+<!-- === INIZIO SEZIONE 1: HEAD E LIBRERIE === -->
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Speed Climb Pro - Telemetria & Reattività</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://jsdelivr.net"></script>
+  <script src="https://gstatic.com"></script>
+  <script src="https://gstatic.com"></script>
+  <script src="https://gstatic.com"></script>
+</head>
+<!-- === FINE SEZIONE 1: HEAD E LIBRERIE === -->
+<body>
+
+  <!-- === INIZIO SEZIONE 2: SCHERMATA LOGIN === -->
+  <div id="login-screen" class="screen active">
+    <div class="login-card">
+      <h1>⚡ SPEED CLIMB PRO</h1>
+      <p class="subtitle">Accesso Staff Palestra</p>
+      <button id="btn-login" class="btn btn-primary btn-large">ENTRA IN PALESTRA</button>
+      <button id="btn-demo-mode" class="btn btn-secondary full-width" style="margin-top:12px;">Modalità Offline (Senza Cloud)</button>
+      <p id="login-error" class="error-text"></p>
+    </div>
+  </div>
+  <!-- === FINE SEZIONE 2: SCHERMATA LOGIN === -->
+
+
+  <!-- === INIZIO SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
+  <div id="app-screen" class="screen">
+    
+    <header class="top-bar">
+      <div class="brand">⚡ SPEED PRO</div>
+      <div class="ble-controls">
+        <button id="btn-ble-esp" class="badge-btn disconnected">
+          🔵 ESP32: <span id="esp-status">Off</span>
+        </button>
+        <button id="btn-ble-hr" class="badge-btn disconnected">
+          ❤️ <span id="hr-live">--</span> BPM
+        </button>
+      </div>
+    </header>
+
+    <section class="athlete-bar">
+      <div class="athlete-select-group">
+        <select id="select-athlete">
+          <option value="">-- Seleziona Atleta --</option>
+        </select>
+        <button id="btn-new-athlete" class="btn btn-small btn-secondary">+ Atleta</button>
+      </div>
+      <div class="athlete-stats-row">
+        <span>PB: <strong id="athlete-pb">--.--- s</strong></span>
+        <span>Quota: <strong id="live-altitude">0.00 m</strong></span>
+        <label class="toggle-switch">
+          <input type="checkbox" id="toggle-altimeter" />
+          <span class="slider"></span>
+          <span class="toggle-label">BMP390</span>
+        </label>
+      </div>
+    </section>
+    <!-- === FINE SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
+
+    <!-- === INIZIO SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
+    <main id="tab-timer" class="tab-content active">
+      <div class="mode-switcher">
+        <button id="mode-speed-btn" class="mode-btn active">🧗 SPEED PARETE</button>
+        <button id="mode-react-btn" class="mode-btn">🎯 REATTIVITÀ & GIOCHI</button>
+      </div>
+
+      <div id="react-options" class="card hidden">
+        <div class="form-row">
+          <label>Modalità Gioco:</label>
+          <select id="react-game-type">
+            <option value="classic">⚡ Classica (Velocità Pura)</option>
+            <option value="feint">🚦 Colore Giusto / Finta (Verde vs Rosso)</option>
+            <option value="1vs1">⚔️ Sfida 1 vs 1 (Blu vs Giallo - 30s)</option>
+            <option value="memory">🧠 Sequenza Memoria (Simon)</option>
+          </select>
+        </div>
+        <div class="form-row" id="react-target-row">
+          <label>Numero Tocchi:</label>
+          <select id="react-target-hits">
+            <option value="10">10 Tocchi</option>
+            <option value="15" selected>15 Tocchi</option>
+            <option value="20">20 Tocchi</option>
+            <option value="30">30 Tocchi</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="timer-card">
+        <div id="standard-timer-display">
+          <div id="main-clock" class="clock-digits">00.000</div>
+          <div id="pb-diff" class="pb-diff">Pronto allo start</div>
+        </div>
+        <div id="vs-scoreboard" class="vs-board hidden">
+          <div class="vs-player blue">
+            <span>BLU (P1)</span>
+            <strong id="score-blue">0</strong>
+            <small id="avg-blue">0.00s</small>
+          </div>
+          <div class="vs-timer" id="vs-countdown">30.0s</div>
+          <div class="vs-player yellow">
+            <span>GIALLO (P2)</span>
+            <strong id="score-yellow">0</strong>
+            <small id="avg-yellow">0.00s</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="nodes-grid" id="nodes-status-grid"></div>
+
+      <div class="action-buttons">
+        <button id="btn-start" class="btn btn-success btn-large">🔊 START (PRONTI - VIA)</button>
+        <button id="btn-stop" class="btn btn-danger btn-large hidden">⏹️ STOP / RESET</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 id="splits-title">Dettaglio Intertempi & Split</h3>
+          <span id="hrr-badge" class="badge-hrr hidden">Recupero HR: <strong id="hrr-timer">60s</strong> (<span id="hrr-drop">0</span> bpm)</span>
+        </div>
+        <div class="table-wrapper">
+          <table id="splits-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Sensore / Presa</th>
+                <th>Tempo</th>
+                <th>Parziale</th>
+                <th>❤️ BPM</th>
+              </tr>
+            </thead>
+            <tbody id="splits-body">
+              <tr><td colspan="5" class="empty-msg">Nessun passaggio registrato</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="save-panel" class="card hidden">
+        <div class="outcome-group">
+          <label><input type="radio" name="outcome" value="Valida" checked /> ✅ Valida</label>
+          <label><input type="radio" name="outcome" value="Scivolata" /> ⚠️ Scivolata</label>
+          <label><input type="radio" name="outcome" value="Falsa Partenza" /> ❌ Falsa Part.</label>
+        </div>
+        <input type="text" id="run-notes" placeholder="Note allenatore (es. migliorato lancio 3)..." />
+        <button id="btn-save-run" class="btn btn-primary full-width">💾 SALVA SU CLOUD (FIREBASE)</button>
+      </div>
+    </main>
+    <!-- === FINE SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
+
+    <!-- === INIZIO SEZIONE 5: VISTA STORICO & GRAFICI === -->
+    <main id="tab-history" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h3>Analisi Performance</h3>
+          <button id="btn-export-csv" class="btn btn-small btn-secondary">📥 Esporta CSV</button>
+        </div>
+        <div class="kpi-grid">
+          <div class="kpi-box"><span>Miglior Tempo</span><strong id="kpi-best">--.---s</strong></div>
+          <div class="kpi-box"><span>Media Valide</span><strong id="kpi-avg">--.---s</strong></div>
+          <div class="kpi-box"><span>Picco Cardio</span><strong id="kpi-max-hr">-- bpm</strong></div>
+        </div>
+        <canvas id="performance-chart" height="180"></canvas>
+      </div>
+      <div class="card">
+        <h3>Storico Prove Salvate</h3>
+        <div id="history-list" class="history-list">
+          <p class="empty-msg">Seleziona un atleta per vedere lo storico.</p>
+        </div>
+      </div>
+    </main>
+    <!-- === FINE SEZIONE 5: VISTA STORICO & GRAFICI === -->
+
+    <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
+    <main id="tab-settings" class="tab-content">
+      <div class="card">
+        <h3>Pulsanti Attivi nel Circuito</h3>
+        <p class="hint">Seleziona quali pulsanti (ID 2-7) sono accesi e posizionati.</p>
+        <div id="active-nodes-config" class="checkbox-grid"></div>
+      </div>
+      <div class="card">
+        <h3>Sensibilità Sensori Laser (VL53L0X)</h3>
+        <p class="hint">Distanza massima di rilevamento passaggio (mm):</p>
+        <div class="form-row">
+          <button class="btn btn-secondary" onclick="sendSensorDistance(150)">Parete (150 mm)</button>
+          <button class="btn btn-secondary" onclick="sendSensorDistance(500)">Terra (500 mm)</button>
+        </div>
+        <div class="form-row" style="margin-top:10px;">
+          <input type="range" id="dist-slider" min="50" max="800" step="10" value="150" />
+          <span id="dist-val">150 mm</span>
+          <button class="btn btn-small btn-primary" onclick="sendSensorDistance(document.getElementById('dist-slider').value)">Applica</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Mappa Altezza Prese (Per Altimetro BMP390)</h3>
+        <p class="hint">Inserisci le quote delle prese chiave (in metri):</p>
+        <div id="holds-map-list"></div>
+        <div class="form-row" style="margin-top:10px;">
+          <input type="text" id="new-hold-name" placeholder="Nome (es. Presa 5)" />
+          <input type="number" id="new-hold-height" step="0.1" placeholder="Metri (es. 4.5)" />
+          <button id="btn-add-hold" class="btn btn-small btn-primary">+ Aggiungi</button>
+        </div>
+      </div>
+      <div class="card">
+        <button id="btn-logout" class="btn btn-danger full-width">Esci dall'Account</button>
+      </div>
+    </main>
+    <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
+
+    <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="tab-timer">⏱️ Cronometro</button>
+      <button class="nav-btn" data-tab="tab-history">📊 Storico</button>
+      <button class="nav-btn" data-tab="tab-settings">⚙️ Hardware</button>
+    </nav>
+    <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
+  </div>
+
+  <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->
+  <div id="modal-athlete" class="modal hidden">
+    <div class="modal-content">
+      <h3>Nuovo Atleta</h3>
+      <input type="text" id="new-athlete-name" placeholder="Nome e Cognome" />
+      <input type="number" id="new-athlete-year" placeholder="Anno di nascita (es. 2008)" />
+      <div class="form-row">
+        <button id="btn-cancel-athlete" class="btn btn-secondary full-width">Annulla</button>
+        <button id="btn-confirm-athlete" class="btn btn-primary full-width">Salva Atleta</button>
+      </div>
+    </div>
+  </div>
+  <!-- === FINE SEZIONE 8: MODALE NUOVO ATLETA === -->
+
+  <script src="app.js"></script>
+</body>
+</html>
