@@ -251,19 +251,26 @@ async function sendEspCommand(cmdStr) {
 
 function handleEspNotification(event) {
   const decoder = new TextDecoder();
-  const msg = decoder.decode(event.target.value).trim();
+  const rawText = decoder.decode(event.target.value);
   
-  if (msg.startsWith("HIT:")) {
-    const nodeId = parseInt(msg.split(":")[1]);
-    onSensorTriggered(nodeId);
-  } else if (msg.startsWith("ALT:") && altimeterEnabled) {
-    currentAltitude = parseFloat(msg.split(":")[1]);
-    document.getElementById("live-altitude").textContent = currentAltitude.toFixed(2) + " m";
-    if (isRunning && currentMode === "speed") checkAltimeterHolds(currentAltitude);
-  } else if (msg.startsWith("BAT:")) {
-    const parts = msg.split(":");
-    nodeBatteries[parseInt(parts[1])] = parseInt(parts[2]);
-    renderNodesGrid();
+  // Divide per riga (\n) così se arrivano più HIT nello stesso pacchetto li elabora TUTTI
+  const lines = rawText.split("\n");
+  for (const line of lines) {
+    const msg = line.trim();
+    if (!msg) continue;
+
+    if (msg.startsWith("HIT:")) {
+      const nodeId = parseInt(msg.split(":")[1]);
+      if (!isNaN(nodeId)) onSensorTriggered(nodeId);
+    } else if (msg.startsWith("ALT:") && altimeterEnabled) {
+      currentAltitude = parseFloat(msg.split(":")[1]);
+      document.getElementById("live-altitude").textContent = currentAltitude.toFixed(2) + " m";
+      if (isRunning && currentMode === "speed") checkAltimeterHolds(currentAltitude);
+    } else if (msg.startsWith("BAT:")) {
+      const parts = msg.split(":");
+      nodeBatteries[parseInt(parts[1])] = parseInt(parts[2]);
+      renderNodesGrid();
+    }
   }
 }
 
@@ -294,6 +301,7 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
   }
 });
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
+
 
 
 // === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E ALTIMETRO ===
