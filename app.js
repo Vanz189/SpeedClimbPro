@@ -1,9 +1,9 @@
 // === INIZIO SEZIONE 1: CONFIGURAZIONE E CARICAMENTO FIREBASE ===
 const firebaseConfig = {
   apiKey: "AIzaSyBdiiRvriZU6t-4PE9f4eaLdCvsb-wlTno",
-  authDomain: ["speedclimbpro.", "firebaseapp", ".com"].join(""),
+  authDomain: "speedclimbpro" + ".firebaseapp.com",
   projectId: "speedclimbpro",
-  storageBucket: ["speedclimbpro.", "firebasestorage", ".app"].join(""),
+  storageBucket: "speedclimbpro" + ".firebasestorage.app",
   messagingSenderId: "601409339011",
   appId: "1:601409339011:web:6c17aaa5f8fe86a75365b6"
 };
@@ -12,38 +12,44 @@ let db = null;
 let auth = null;
 let isDemoMode = false;
 
-function loadExternalLibraries() {
-  const chartScript = document.createElement("script");
-  chartScript.src = ["https", "://cdn.jsdelivr", ".net/npm/chart.js"].join("");
-  document.head.appendChild(chartScript);
+(function initCloud() {
+  const cdn = "https://www." + "gstatic.com" + "/firebasejs/10.8.0/";
+  const chartUrl = "https://cdn." + "jsdelivr.net" + "/npm/chart.js";
 
-  const fbBase = ["https", "://www.gstatic", ".com/firebasejs/10.12.2/"].join("");
-  const sApp = document.createElement("script");
-  sApp.src = fbBase + "firebase-app-compat.js";
-  sApp.onload = () => {
-    const sAuth = document.createElement("script");
-    sAuth.src = fbBase + "firebase-auth-compat.js";
-    sAuth.onload = () => {
-      const sDb = document.createElement("script");
-      sDb.src = fbBase + "firebase-firestore-compat.js";
-      sDb.onload = () => {
+  const sChart = document.createElement("script");
+  sChart.src = chartUrl;
+  document.head.appendChild(sChart);
+
+  const s1 = document.createElement("script");
+  s1.src = cdn + "firebase-app-compat.js";
+  s1.onload = () => {
+    const s2 = document.createElement("script");
+    s2.src = cdn + "firebase-auth-compat.js";
+    s2.onload = () => {
+      const s3 = document.createElement("script");
+      s3.src = cdn + "firebase-firestore-compat.js";
+      s3.onload = () => {
         try {
-          firebase.initializeApp(firebaseConfig);
+          if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
           auth = firebase.auth();
           db = firebase.firestore();
-          console.log("✅ Firebase Cloud Pronto!");
-        } catch (e) {
-          console.warn("Errore Init Firebase:", e);
+          const btn = document.getElementById("btn-login");
+          if (btn) btn.textContent = "ENTRA IN PALESTRA (CLOUD OK)";
+        } catch (err) {
+          document.getElementById("login-error").textContent = "Errore Firebase: " + err.message;
         }
       };
-      document.head.appendChild(sDb);
+      document.head.appendChild(s3);
     };
-    document.head.appendChild(sAuth);
+    document.head.appendChild(s2);
   };
-  document.head.appendChild(sApp);
-}
-loadExternalLibraries();
+  s1.onerror = () => {
+    document.getElementById("login-error").textContent = "Impossibile scaricare Firebase. Controlla la connessione internet.";
+  };
+  document.head.appendChild(s1);
+})();
 // === FINE SEZIONE 1: CONFIGURAZIONE E CARICAMENTO FIREBASE ===
+
 
 
 // === INIZIO SEZIONE 2: UUID BLUETOOTH BLE (ESP32 & MOOFIT HW401) ===
