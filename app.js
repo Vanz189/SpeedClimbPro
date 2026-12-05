@@ -228,14 +228,25 @@ document.getElementById("btn-ble-esp").addEventListener("click", async () => {
   }
 });
 
+let bleWriteQueue = [];
+let isWritingBle = false;
+
 async function sendEspCommand(cmdStr) {
   if (!espRxChar) return;
-  try {
-    const encoder = new TextEncoder();
-    await espRxChar.writeValue(encoder.encode(cmdStr + "\n"));
-  } catch (e) {
-    console.error("Errore invio comando BLE:", e);
+  bleWriteQueue.push(cmdStr + "\n");
+  if (isWritingBle) return;
+
+  isWritingBle = true;
+  while (bleWriteQueue.length > 0) {
+    const nextCmd = bleWriteQueue.shift();
+    try {
+      const encoder = new TextEncoder();
+      await espRxChar.writeValue(encoder.encode(nextCmd));
+    } catch (e) {
+      console.error("Errore invio comando BLE:", e);
+    }
   }
+  isWritingBle = false;
 }
 
 function handleEspNotification(event) {
@@ -283,6 +294,7 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
   }
 });
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
+
 
 // === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E ALTIMETRO ===
 document.getElementById("btn-start").addEventListener("click", async () => {
