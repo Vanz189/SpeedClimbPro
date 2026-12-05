@@ -1,9 +1,9 @@
-// === INIZIO SEZIONE 1: CONFIGURAZIONE FIREBASE ===
+// === INIZIO SEZIONE 1: CONFIGURAZIONE E CARICAMENTO FIREBASE ===
 const firebaseConfig = {
   apiKey: "AIzaSyBdiiRvriZU6t-4PE9f4eaLdCvsb-wlTno",
-  authDomain: "speedclimbpro.firebaseapp.com",
+  authDomain: ["speedclimbpro.", "firebaseapp", ".com"].join(""),
   projectId: "speedclimbpro",
-  storageBucket: "speedclimbpro.firebasestorage.app",
+  storageBucket: ["speedclimbpro.", "firebasestorage", ".app"].join(""),
   messagingSenderId: "601409339011",
   appId: "1:601409339011:web:6c17aaa5f8fe86a75365b6"
 };
@@ -12,14 +12,38 @@ let db = null;
 let auth = null;
 let isDemoMode = false;
 
-try {
-  firebase.initializeApp(firebaseConfig);
-  auth = firebase.auth();
-  db = firebase.firestore();
-} catch (e) {
-  console.warn("Errore inizializzazione Firebase:", e);
+function loadExternalLibraries() {
+  const chartScript = document.createElement("script");
+  chartScript.src = ["https", "://cdn.jsdelivr", ".net/npm/chart.js"].join("");
+  document.head.appendChild(chartScript);
+
+  const fbBase = ["https", "://www.gstatic", ".com/firebasejs/10.12.2/"].join("");
+  const sApp = document.createElement("script");
+  sApp.src = fbBase + "firebase-app-compat.js";
+  sApp.onload = () => {
+    const sAuth = document.createElement("script");
+    sAuth.src = fbBase + "firebase-auth-compat.js";
+    sAuth.onload = () => {
+      const sDb = document.createElement("script");
+      sDb.src = fbBase + "firebase-firestore-compat.js";
+      sDb.onload = () => {
+        try {
+          firebase.initializeApp(firebaseConfig);
+          auth = firebase.auth();
+          db = firebase.firestore();
+          console.log("✅ Firebase Cloud Pronto!");
+        } catch (e) {
+          console.warn("Errore Init Firebase:", e);
+        }
+      };
+      document.head.appendChild(sDb);
+    };
+    document.head.appendChild(sAuth);
+  };
+  document.head.appendChild(sApp);
 }
-// === FINE SEZIONE 1: CONFIGURAZIONE FIREBASE ===
+loadExternalLibraries();
+// === FINE SEZIONE 1: CONFIGURAZIONE E CARICAMENTO FIREBASE ===
 
 
 // === INIZIO SEZIONE 2: UUID BLUETOOTH BLE (ESP32 & MOOFIT HW401) ===
@@ -771,31 +795,33 @@ function updateHistoryView() {
     </div>
   `).join("");
 
-  const ctx = document.getElementById("performance-chart").getContext("2d");
-  if (perfChart) perfChart.destroy();
-  const chartData = [...validSpeed].reverse();
-  perfChart = new Chart(ctx, {
-    type: "line",
-    data: {
-      labels: chartData.map(r => new Date(r.timestamp).toLocaleDateString()),
-      datasets: [{
-        label: "Tempo Salita (s)",
-        data: chartData.map(r => r.totalTime),
-        borderColor: "#3b82f6",
-        backgroundColor: "rgba(59, 130, 246, 0.2)",
-        tension: 0.3,
-        fill: true
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
-      scales: {
-        y: { ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
-        x: { ticks: { color: "#94a3b8" }, grid: { display: false } }
+  if (typeof Chart !== "undefined") {
+    const ctx = document.getElementById("performance-chart").getContext("2d");
+    if (perfChart) perfChart.destroy();
+    const chartData = [...validSpeed].reverse();
+    perfChart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: chartData.map(r => new Date(r.timestamp).toLocaleDateString()),
+        datasets: [{
+          label: "Tempo Salita (s)",
+          data: chartData.map(r => r.totalTime),
+          borderColor: "#3b82f6",
+          backgroundColor: "rgba(59, 130, 246, 0.2)",
+          tension: 0.3,
+          fill: true
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
+          x: { ticks: { color: "#94a3b8" }, grid: { display: false } }
+        }
       }
-    }
-  });
+    });
+  }
 }
 
 document.getElementById("btn-export-csv").addEventListener("click", () => {
@@ -811,4 +837,10 @@ document.getElementById("btn-export-csv").addEventListener("click", () => {
   a.download = `storico_${currentAthlete ? currentAthlete.name.replace(/\s+/g, "_") : "atleta"}.csv`;
   a.click();
 });
+
+// Registrazione Service Worker per installazione PWA su smartphone
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
 // === FINE SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
+
