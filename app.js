@@ -41,7 +41,7 @@ let startTime = 0;
 let timerInterval = null;
 let hrrInterval = null;
 
-let activeNodes =; // ID pulsanti attivi
+let activeNodes = new Array(2, 3, 4, 5, 6, 7); // ID pulsanti attivi
 let nodeBatteries = {}; // { 2: 95, 3: 88, ... }
 let currentAthlete = null;
 let athletesList = [];
@@ -72,6 +72,7 @@ let memoryUserIndex = 0;
 let vsScores = { blue: 0, yellow: 0 };
 let vsNodeBlue = null, vsNodeYellow = null;
 // === FINE SEZIONE 3: STATO GLOBALE APPLICAZIONE ===
+
 
 // === INIZIO SEZIONE 4: AUDIO SYNTH (BEEP PARTENZA E FEEDBACK) ===
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
