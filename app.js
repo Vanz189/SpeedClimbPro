@@ -450,6 +450,7 @@ function startReactionGame() {
       }
     }, 50);
   } else if (game === "memory") {
+    timerInterval = setInterval(updateStandardClock, 16);
     memorySequence = [];
     nextMemoryRound();
   }
@@ -503,8 +504,13 @@ function spawn1vs1Target(player) {
   }
 }
 
+let isShowingMemorySeq = false;
 async function nextMemoryRound() {
+  isShowingMemorySeq = true;
   memoryUserIndex = 0;
+  sendEspCommand("ALL_OFF");
+  resetNodesVisual();
+
   const nextNode = activeNodes[Math.floor(Math.random() * activeNodes.length)];
   memorySequence.push(nextNode);
   document.getElementById("pb-diff").textContent = `Livello ${memorySequence.length}: Osserva!`;
@@ -518,6 +524,10 @@ async function nextMemoryRound() {
     sendEspCommand(`LED:${id}:O`);
     resetNodesVisual();
   }
+
+  // Arma tutti i pulsanti in modalità silenziosa 'M' (LED spenti ma laser attivi)
+  isShowingMemorySeq = false;
+  activeNodes.forEach(id => sendEspCommand(`LED:${id}:M`));
   document.getElementById("pb-diff").textContent = "Tocca a te!";
 }
 
@@ -568,13 +578,20 @@ function handleReactionHit(nodeId, nowSec) {
     }
 
   } else if (game === "memory") {
+    if (isShowingMemorySeq) return;
     const expected = memorySequence[memoryUserIndex];
     if (nodeId === expected) {
       playBeep(660, 0.1);
       setNodeVisual(nodeId, "hit");
-      setTimeout(() => resetNodesVisual(), 200);
+      // Ri-arma il pulsante colpito nel caso nella sequenza ci sia due volte di fila lo stesso pulsante
+      setTimeout(() => {
+        resetNodesVisual();
+        if (isRunning && !isShowingMemorySeq) sendEspCommand(`LED:${nodeId}:M`);
+      }, 250);
+
       memoryUserIndex++;
       if (memoryUserIndex >= memorySequence.length) {
+        sendEspCommand("ALL_OFF");
         splits.push({
           index: memorySequence.length,
           label: `🧠 Sequenza ${memorySequence.length} completata`,
@@ -632,6 +649,7 @@ function startHeartRateRecovery(peakBpm) {
   }, 1000);
 }
 // === FINE SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
+
 
 // === INIZIO SEZIONE 9: AGGIORNAMENTO UI E IMPOSTAZIONI HARDWARE ===
 function renderNodesGrid() {
