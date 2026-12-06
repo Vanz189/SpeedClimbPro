@@ -1507,7 +1507,7 @@ function updateChallengeUI() {
 
 document.getElementById("btn-save-championship").addEventListener("click", async () => {
   const podium = [...challengeState.entries].sort((a, b) => a.finalRank - b.finalRank);
-  const pointsTable =;
+  const pointsTable = new Array(25, 18, 15, 12, 10, 8, 6, 5);
 
   for (let i = 0; i < podium.length; i++) {
     const pts = pointsTable[i] || 5;
