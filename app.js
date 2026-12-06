@@ -1244,7 +1244,6 @@ document.getElementById("btn-confirm-athlete").addEventListener("click", async (
   document.getElementById("athlete-target-hr").value = targetHr;
   updateHrReadinessBar();
 
-  // Pulisce i campi del modale per il prossimo inserimento
   document.getElementById("new-athlete-name").value = "";
   document.getElementById("new-athlete-year").value = "";
   document.getElementById("new-athlete-pb").value = "";
@@ -1324,12 +1323,17 @@ document.getElementById("btn-refresh-champ").addEventListener("click", loadChamp
 async function loadAthleteHistory() {
   if (!currentAthlete) return;
   if (!isDemoMode && db) {
-    const snap = await db.collection("runs")
-      .where("athleteId", "==", currentAthlete.id)
-      .orderBy("timestamp", "desc")
-      .limit(30)
-      .get();
-    currentRunsHistory = snap.docs.map(d => d.data());
+    try {
+      const snap = await db.collection("runs")
+        .where("athleteId", "==", currentAthlete.id)
+        .get();
+      currentRunsHistory = snap.docs
+        .map(d => d.data())
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+        .slice(0, 30);
+    } catch (err) {
+      console.error("Errore lettura storico:", err);
+    }
   }
   updateHistoryView();
 }
@@ -1339,6 +1343,9 @@ function updateHistoryView() {
   const listEl = document.getElementById("history-list");
   if (currentRunsHistory.length === 0) {
     listEl.innerHTML = `<p class="empty-msg">Nessuna prova salvata per questo atleta.</p>`;
+    document.getElementById("kpi-best").textContent = "--.---s";
+    document.getElementById("kpi-avg").textContent = "--.---s";
+    document.getElementById("kpi-max-hr").textContent = "-- bpm";
     return;
   }
 
@@ -1348,6 +1355,9 @@ function updateHistoryView() {
     const avg = validSpeed.reduce((acc, r) => acc + r.totalTime, 0) / validSpeed.length;
     document.getElementById("kpi-best").textContent = best.toFixed(3) + "s";
     document.getElementById("kpi-avg").textContent = avg.toFixed(3) + "s";
+  } else {
+    document.getElementById("kpi-best").textContent = "--.---s";
+    document.getElementById("kpi-avg").textContent = "--.---s";
   }
   const maxHr = Math.max(...currentRunsHistory.map(r => r.maxBpm || 0));
   document.getElementById("kpi-max-hr").textContent = maxHr > 0 ? maxHr + " bpm" : "--";
@@ -1409,6 +1419,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 // === FINE SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
+
 
 
 
