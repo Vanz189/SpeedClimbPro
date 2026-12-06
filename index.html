@@ -314,11 +314,18 @@
           <button id="btn-add-hold" class="btn btn-small btn-primary">+ Aggiungi</button>
         </div>
       </div>
+      <!-- Gestione Anagrafica Atleti (Modifica PB/Dati ed Elimina) -->
+      <div class="card">
+        <h3>👥 Gestione Atleti Palestra</h3>
+        <p class="hint">Modifica Nome, Anno, Personal Best (PB), Soglia BPM o elimina un atleta:</p>
+        <div id="manage-athletes-list"></div>
+      </div>
       <div class="card">
         <button id="btn-logout" class="btn btn-danger full-width">Esci dall'Account</button>
       </div>
     </main>
     <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
+
 
     <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
     <nav class="bottom-nav">
@@ -335,6 +342,7 @@
       <h3>Nuovo Atleta</h3>
       <input type="text" id="new-athlete-name" placeholder="Nome e Cognome" />
       <input type="number" id="new-athlete-year" placeholder="Anno di nascita (es. 2008)" />
+      <input type="number" id="new-athlete-pb" step="0.001" placeholder="Personal Best iniziale in sec (opzionale, es. 7.450)" />
       <input type="number" id="new-athlete-target-hr" placeholder="Target Recupero BPM (es. 120)" value="120" min="60" max="200" />
       <div class="form-row">
         <button id="btn-cancel-athlete" class="btn btn-secondary full-width">Annulla</button>
@@ -343,6 +351,7 @@
     </div>
   </div>
   <!-- === FINE SEZIONE 8: MODALE NUOVO ATLETA === -->
+
 
 
   <script src="app.js"></script>

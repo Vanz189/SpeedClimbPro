@@ -833,7 +833,87 @@ window.removeHold = (idx) => {
   holdsMap.splice(idx, 1);
   renderHoldsMap();
 };
+
+// Gestione Modifica ed Eliminazione Atleti nella scheda Hardware
+function renderManageAthletes() {
+  const container = document.getElementById("manage-athletes-list");
+  if (!container) return;
+
+  if (athletesList.length === 0) {
+    container.innerHTML = `<p class="empty-msg">Nessun atleta registrato.</p>`;
+    return;
+  }
+
+  container.innerHTML = athletesList.map(a => `
+    <div style="background:var(--bg-dark); border:1px solid var(--border); border-radius:10px; padding:10px; margin-bottom:10px;">
+      <div class="form-row" style="margin-bottom:6px;">
+        <input type="text" id="edit-name-${a.id}" value="${a.name}" placeholder="Nome" style="flex:2; padding:8px; font-size:0.9rem;" />
+        <input type="number" id="edit-year-${a.id}" value="${a.birthYear || 2005}" placeholder="Anno" style="flex:1; padding:8px; font-size:0.9rem;" />
+      </div>
+      <div class="form-row">
+        <input type="number" step="0.001" id="edit-pb-${a.id}" value="${a.pb ? a.pb.toFixed(3) : ""}" placeholder="PB (sec)" style="flex:1; padding:8px; font-size:0.9rem;" />
+        <input type="number" id="edit-hr-${a.id}" value="${a.targetHr || 120}" placeholder="BPM" style="flex:1; padding:8px; font-size:0.9rem;" />
+        <button class="btn btn-small btn-primary" onclick="saveEditedAthlete('${a.id}')">💾 Salva</button>
+        <button class="btn btn-small btn-danger" onclick="deleteAthlete('${a.id}')">🗑️</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.saveEditedAthlete = async (id) => {
+  const ath = athletesList.find(a => a.id === id);
+  if (!ath) return;
+
+  const newName = document.getElementById(`edit-name-${id}`).value.trim();
+  const newYear = parseInt(document.getElementById(`edit-year-${id}`).value) || 2005;
+  const pbRaw = parseFloat(document.getElementById(`edit-pb-${id}`).value);
+  const newPb = (!isNaN(pbRaw) && pbRaw > 0) ? parseFloat(pbRaw.toFixed(3)) : null;
+  const newHr = parseInt(document.getElementById(`edit-hr-${id}`).value) || 120;
+
+  if (!newName) return alert("Il nome non può essere vuoto!");
+
+  ath.name = newName;
+  ath.birthYear = newYear;
+  ath.pb = newPb;
+  ath.targetHr = newHr;
+
+  if (!isDemoMode && db) {
+    await db.collection("athletes").doc(id).update({
+      name: newName,
+      birthYear: newYear,
+      pb: newPb,
+      targetHr: newHr
+    });
+  }
+
+  await loadAthletes();
+  if (currentAthlete && currentAthlete.id === id) {
+    document.getElementById("select-athlete").value = id;
+    document.getElementById("select-athlete").dispatchEvent(new Event("change"));
+  }
+  alert(`Dati di ${newName} aggiornati!`);
+};
+
+window.deleteAthlete = async (id) => {
+  const ath = athletesList.find(a => a.id === id);
+  if (!ath) return;
+  if (!confirm(`Vuoi davvero eliminare l'atleta "${ath.name}"?`)) return;
+
+  if (!isDemoMode && db) {
+    await db.collection("athletes").doc(id).delete();
+  }
+
+  athletesList = athletesList.filter(a => a.id !== id);
+  if (currentAthlete && currentAthlete.id === id) {
+    currentAthlete = null;
+    document.getElementById("athlete-pb").textContent = "--.--- s";
+  }
+
+  await loadAthletes();
+  alert("Atleta eliminato.");
+};
 // === FINE SEZIONE 9: AGGIORNAMENTO UI E IMPOSTAZIONI HARDWARE ===
+
 
 // === INIZIO SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
 let championshipCache = [];
@@ -849,6 +929,9 @@ async function loadAthletes() {
 
   if (typeof renderChallengeAthletesSelector === "function") {
     renderChallengeAthletesSelector();
+  }
+  if (typeof renderManageAthletes === "function") {
+    renderManageAthletes();
   }
 }
 
@@ -871,6 +954,7 @@ document.getElementById("athlete-target-hr").addEventListener("change", async (e
     if (!isDemoMode && db) {
       await db.collection("athletes").doc(currentAthlete.id).update({ targetHr: newTarget });
     }
+    if (typeof renderManageAthletes === "function") renderManageAthletes();
   }
 });
 
@@ -884,10 +968,12 @@ document.getElementById("btn-cancel-athlete").addEventListener("click", () => {
 document.getElementById("btn-confirm-athlete").addEventListener("click", async () => {
   const name = document.getElementById("new-athlete-name").value.trim();
   const birthYear = parseInt(document.getElementById("new-athlete-year").value) || 2005;
+  const pbRaw = parseFloat(document.getElementById("new-athlete-pb").value);
+  const pb = (!isNaN(pbRaw) && pbRaw > 0) ? parseFloat(pbRaw.toFixed(3)) : null;
   const targetHr = parseInt(document.getElementById("new-athlete-target-hr").value) || 120;
   if (!name) return;
 
-  const newAth = { name, birthYear, pb: null, targetHr, champPoints: 0, champWins: 0, champPodiums: 0 };
+  const newAth = { name, birthYear, pb, targetHr, champPoints: 0, champWins: 0, champPodiums: 0 };
   if (!isDemoMode && db) {
     const docRef = await db.collection("athletes").add(newAth);
     newAth.id = docRef.id;
@@ -898,8 +984,14 @@ document.getElementById("btn-confirm-athlete").addEventListener("click", async (
   await loadAthletes();
   document.getElementById("select-athlete").value = newAth.id;
   currentAthlete = newAth;
+  document.getElementById("athlete-pb").textContent = pb ? pb.toFixed(3) + " s" : "--.--- s";
   document.getElementById("athlete-target-hr").value = targetHr;
   updateHrReadinessBar();
+
+  // Pulisce i campi del modale per il prossimo inserimento
+  document.getElementById("new-athlete-name").value = "";
+  document.getElementById("new-athlete-year").value = "";
+  document.getElementById("new-athlete-pb").value = "";
   document.getElementById("modal-athlete").classList.add("hidden");
 });
 
@@ -927,6 +1019,7 @@ document.getElementById("btn-save-run").addEventListener("click", async () => {
       currentAthlete.pb = totalTime;
       await db.collection("athletes").doc(currentAthlete.id).update({ pb: totalTime });
       document.getElementById("athlete-pb").textContent = totalTime.toFixed(3) + " s";
+      if (typeof renderManageAthletes === "function") renderManageAthletes();
     }
   } else {
     currentRunsHistory.unshift(runData);
@@ -1060,6 +1153,7 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 // === FINE SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
+
 
 
 // === INIZIO SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
