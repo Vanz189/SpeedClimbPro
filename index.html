@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <title>Monkeys Speed Team - Telemetria & Reattività</title>
+  <title>Monkey's Speed Team - Telemetria & Reattività</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <!-- === FINE SEZIONE 1: HEAD E LIBRERIE === -->
@@ -22,7 +22,8 @@
   <!-- === INIZIO SEZIONE 2: SCHERMATA LOGIN === -->
   <div id="login-screen" class="screen active">
     <div class="login-card">
-      <h1>🐒 MONKEYS SPEED TEAM</h1>
+      <img src="logo.png" alt="Monkey's Speed Team" style="width:96px; height:96px; object-fit:contain; border-radius:16px; background:white; padding:6px; margin-bottom:12px;" />
+      <h1>MONKEY'S SPEED TEAM</h1>
       <p class="subtitle">Accesso Staff Palestra</p>
       <button id="btn-login" class="btn btn-primary btn-large">ENTRA IN PALESTRA</button>
       <button id="btn-demo-mode" class="btn btn-secondary full-width" style="margin-top:12px;">Modalità Offline (Senza Cloud)</button>
@@ -35,7 +36,10 @@
   <div id="app-screen" class="screen">
     
     <header class="top-bar">
-      <div class="brand">🐒 MONKEYS SPEED</div>
+      <div class="brand" style="display:flex; align-items:center; gap:8px;">
+        <img src="logo.png" alt="Logo" style="width:28px; height:28px; object-fit:contain; border-radius:6px; background:white; padding:2px;" />
+        <span>MONKEY'S SPEED TEAM</span>
+      </div>
       <div class="ble-controls">
         <button id="btn-ble-esp" class="badge-btn disconnected">
           🔵 ESP32: <span id="esp-status">Off</span>

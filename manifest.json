@@ -1,6 +1,6 @@
 {
-  "name": "Monkeys Speed Team",
-  "short_name": "MonkeysSpeed",
+  "name": "Monkey's Speed Team",
+  "short_name": "Monkey's Speed",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
