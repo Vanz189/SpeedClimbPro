@@ -573,12 +573,23 @@ function handleFalseStartFromPlate(reactSec) {
   playBeep(180, 0.5, "sawtooth");
   document.getElementById("btn-start").classList.remove("hidden");
   document.getElementById("running-controls").classList.add("hidden");
-  document.getElementById("main-clock").textContent = "00.000";
+
+  const formattedTime = (reactSec >= 0 ? "+" : "") + reactSec.toFixed(3);
+  document.getElementById("main-clock").textContent = formattedTime;
 
   const labelText = reactSec < 0
-    ? "❌ FALSA PARTENZA (Anticipo prima del Via!)"
-    : `❌ FALSA PARTENZA (Reazione ${reactSec.toFixed(3)}s < 0.100s)`;
+    ? `❌ FALSA PARTENZA (Anticipo: ${formattedTime}s)`
+    : `❌ FALSA PARTENZA (Reazione ${formattedTime}s < 0.100s)`;
   document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">${labelText}</span>`;
+
+  splits = [{
+    index: 1,
+    label: "❌ Falsa Partenza",
+    timeSec: reactSec,
+    deltaSec: reactSec,
+    bpm: liveBpm
+  }];
+  renderSplitsTable();
 }
 
 function handleValidPlateReaction(reactSec) {
