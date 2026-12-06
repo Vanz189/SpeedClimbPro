@@ -440,7 +440,6 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 
 
-
 // === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
 let officialBeepAbort = false;
 let expectedGoTimeMs = 0;
@@ -616,6 +615,16 @@ function handleFalseStartFromPlate(reactSec) {
     bpm: liveBpm
   }];
   renderSplitsTable();
+
+  // Se siamo in un Torneo e la Regola Ufficiale IFSC è attiva, applica penalità/squalifica
+  if (currentMode === "speed" && speedSubMode === "challenge" && challengeState.active) {
+    const strictFs = document.getElementById("toggle-strict-fs") && document.getElementById("toggle-strict-fs").checked;
+    if (strictFs) {
+      handleChallengeFalseStart(reactSec);
+    } else {
+      alert("⚠️ Falsa partenza rilevata (Regola IFSC disattivata: l'atleta può ripetere la partenza).");
+    }
+  }
 }
 
 function handleValidPlateReaction(reactSec) {
@@ -669,13 +678,14 @@ function handleFlyingStartReset() {
 
 function handlePlateTopHit(exactTotalSec) {
   if (!isRunning) return;
-  document.getElementById("main-clock").textContent = exactTotalSec.toFixed(3);
+  const validTotal = exactTotalSec > 0 ? exactTotalSec : ((performance.now() - startTime) / 1000);
+  document.getElementById("main-clock").textContent = validTotal.toFixed(3);
   const prevTime = splits.length > 0 ? splits[splits.length - 1].timeSec : 0;
   splits.push({
     index: splits.length + 1,
     label: "🏁 PIASTRA TOP",
-    timeSec: exactTotalSec,
-    deltaSec: Math.max(0, exactTotalSec - prevTime),
+    timeSec: validTotal,
+    deltaSec: Math.max(0, validTotal - prevTime),
     bpm: liveBpm
   });
   renderSplitsTable();
@@ -697,11 +707,13 @@ document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   expectedGoTimeMs = 0;
   sendEspCommand("DISARM_PLATES");
   const elapsed = (performance.now() - startTime) / 1000;
-  const penaltyTime = Math.max(25.000, elapsed + 10.000);
+  const customPen = parseFloat(document.getElementById("slip-penalty-sec").value) || 25.0;
+  const penaltyTime = Math.max(customPen, elapsed + 5.0);
+
   document.getElementById("main-clock").textContent = penaltyTime.toFixed(3);
   splits.push({
     index: splits.length + 1,
-    label: "⚠️ SCIVOLATA (Penalità)",
+    label: `⚠️ SCIVOLATA (Penalità ${penaltyTime.toFixed(1)}s)`,
     timeSec: penaltyTime,
     deltaSec: penaltyTime,
     bpm: liveBpm
@@ -762,6 +774,7 @@ function checkAltimeterHolds(alt) {
   });
 }
 // === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
+
 
 
 // === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
@@ -1440,6 +1453,40 @@ let challengeState = {
 
 let builtPairs = [];
 
+// Salva automaticamente ogni singola salita del torneo nello storico individuale dell'atleta
+async function autoSaveIndividualTournamentRun(climber, rawTime, outcomeLabel, phaseNote) {
+  if (!climber) return;
+  const runData = {
+    athleteId: climber.id,
+    athleteName: climber.name,
+    mode: "speed",
+    totalTime: parseFloat(rawTime.toFixed(3)),
+    outcome: outcomeLabel,
+    notes: phaseNote,
+    maxBpm: maxRunBpm || liveBpm || 0,
+    splits: [...splits],
+    timestamp: new Date().toISOString()
+  };
+
+  if (!isDemoMode && db) {
+    try {
+      await db.collection("runs").add(runData);
+      if (outcomeLabel === "Valida" && (!climber.pb || rawTime < climber.pb)) {
+        climber.pb = parseFloat(rawTime.toFixed(3));
+        await db.collection("athletes").doc(climber.id).update({ pb: climber.pb });
+        if (currentAthlete && currentAthlete.id === climber.id) {
+          document.getElementById("athlete-pb").textContent = climber.pb.toFixed(3) + " s";
+        }
+        if (typeof renderManageAthletes === "function") renderManageAthletes();
+      }
+    } catch (e) {
+      console.error("Errore salvataggio automatico salita torneo:", e);
+    }
+  } else if (currentAthlete && currentAthlete.id === climber.id) {
+    currentRunsHistory.unshift(runData);
+  }
+}
+
 function renderChallengeAthletesSelector() {
   const container = document.getElementById("challenge-athletes-list");
   if (!container) return;
@@ -1516,7 +1563,6 @@ function renderPairsPreview() {
     </div>
   `).join("") + (selected.length % 2 !== 0 ? `<small style="color:var(--danger)">⚠️ Numero dispari: 1 atleta resta escluso.</small>` : "");
 }
-
 document.getElementById("btn-start-challenge").addEventListener("click", () => {
   const format = document.getElementById("challenge-format").value;
   const selected = getSelectedChallengeAthletes();
@@ -1585,17 +1631,57 @@ function computeScoreValue(rawTime, entry) {
 
 function formatScoreDisplay(val) {
   if (val === null || val === undefined) return "--";
+  if (val >= 900) return "FS (Squal.)";
   if (challengeState.format === "handicap") {
     return (val >= 0 ? "+" : "") + val.toFixed(3) + "s";
   }
   return val.toFixed(3) + "s";
 }
 
-function recordChallengeRunResult(rawTime, isSlip) {
+function handleChallengeFalseStart(reactSec) {
+  const st = challengeState;
+  const customPen = parseFloat(document.getElementById("slip-penalty-sec").value) || 25.0;
+
+  if (st.phase === "qualifying") {
+    const entry = st.entries[st.turnIndex];
+    const climber = entry.members[st.subMemberIdx];
+    autoSaveIndividualTournamentRun(climber, customPen, "Falsa Partenza", `Torneo - Qualifica ${st.qualRound} (FS ${reactSec.toFixed(3)}s)`);
+    alert(`⚖️ Regola IFSC: Falsa partenza in Qualifica per ${climber.name}! Tentativo annullato (${customPen.toFixed(1)}s).`);
+    recordChallengeRunResult(customPen, true, true);
+  } else if (st.phase === "finals") {
+    const match = st.matches[st.currentMatchIdx];
+    const activeEntry = st.currentMatchSide === "A" ? match.entryA : match.entryB;
+    const otherEntry = st.currentMatchSide === "A" ? match.entryB : match.entryA;
+    const climber = activeEntry.members[st.subMemberIdx];
+
+    autoSaveIndividualTournamentRun(climber, customPen, "Falsa Partenza", `Torneo - ${match.roundName} (Squalifica FS)`);
+    alert(`⚖️ Regola IFSC: Falsa partenza in ${match.roundName} per ${climber.name}! Vince lo scontro ${otherEntry.name}.`);
+
+    st.subMemberIdx = 0;
+    st.pendingMember1Time = 0;
+    if (st.currentMatchSide === "A") {
+      match.scoreA = 999;
+      match.scoreB = match.scoreB ?? 0;
+    } else {
+      match.scoreB = 999;
+    }
+    match.winner = otherEntry;
+    match.loser = activeEntry;
+    advanceFinalsBracket();
+    updateChallengeUI();
+  }
+}
+
+function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
   const st = challengeState;
 
   if (st.phase === "qualifying") {
     const entry = st.entries[st.turnIndex];
+    const climber = entry.members[st.subMemberIdx];
+
+    if (!skipAutoSave) {
+      autoSaveIndividualTournamentRun(climber, rawTime, isSlip ? "Scivolata" : "Valida", `Torneo - Qualifica ${st.qualRound}`);
+    }
 
     if (st.format === "pairs" && st.subMemberIdx === 0) {
       st.pendingMember1Time = rawTime;
@@ -1633,6 +1719,11 @@ function recordChallengeRunResult(rawTime, isSlip) {
   } else if (st.phase === "finals") {
     const match = st.matches[st.currentMatchIdx];
     const activeEntry = st.currentMatchSide === "A" ? match.entryA : match.entryB;
+    const climber = activeEntry.members[st.subMemberIdx];
+
+    if (!skipAutoSave) {
+      autoSaveIndividualTournamentRun(climber, rawTime, isSlip ? "Scivolata" : "Valida", `Torneo - ${match.roundName}`);
+    }
 
     if (st.format === "pairs" && st.subMemberIdx === 0) {
       st.pendingMember1Time = rawTime;
@@ -1663,7 +1754,6 @@ function recordChallengeRunResult(rawTime, isSlip) {
     updateChallengeUI();
   }
 }
-
 document.getElementById("btn-generate-finals").addEventListener("click", () => {
   const st = challengeState;
   st.entries.sort((a, b) => a.bestScore - b.bestScore);
@@ -1898,4 +1988,5 @@ document.getElementById("btn-save-championship").addEventListener("click", async
   loadChampionshipLeaderboard();
 });
 // === FINE SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
+
 
