@@ -203,6 +203,8 @@ document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
 
 
 // === INIZIO SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
+let respondedPongNodes = new Set();
+
 document.getElementById("btn-ble-esp").addEventListener("click", async () => {
   try {
     espDevice = await navigator.bluetooth.requestDevice({
@@ -253,13 +255,18 @@ function handleEspNotification(event) {
   const decoder = new TextDecoder();
   const rawText = decoder.decode(event.target.value);
   
-  // Divide per riga (\n) così se arrivano più HIT nello stesso pacchetto li elabora TUTTI
   const lines = rawText.split("\n");
   for (const line of lines) {
     const msg = line.trim();
     if (!msg) continue;
 
-    if (msg.startsWith("HIT:")) {
+    if (msg.startsWith("PONG:")) {
+      const nodeId = parseInt(msg.split(":")[1]);
+      if (!isNaN(nodeId)) {
+        respondedPongNodes.add(nodeId);
+        setNodeVisual(nodeId, "lit-green");
+      }
+    } else if (msg.startsWith("HIT:")) {
       const nodeId = parseInt(msg.split(":")[1]);
       if (!isNaN(nodeId)) onSensorTriggered(nodeId);
     } else if (msg.startsWith("ALT:") && altimeterEnabled) {
@@ -302,8 +309,6 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
 });
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 
-
-
 // === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E ALTIMETRO ===
 document.getElementById("btn-start").addEventListener("click", async () => {
   if (activeNodes.length === 0) return alert("Seleziona almeno un pulsante attivo nelle impostazioni!");
@@ -318,6 +323,25 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   maxRunBpm = liveBpm;
   renderSplitsTable();
   resetNodesVisual();
+
+  // TEST AUTOMATICO DI CONNESSIONE PULSANTI (450ms)
+  if (espRxChar) {
+    document.getElementById("pb-diff").textContent = "Verifica pulsanti...";
+    respondedPongNodes.clear();
+    await sendEspCommand("CHECK");
+    await new Promise(r => setTimeout(r, 450));
+
+    const missingNodes = activeNodes.filter(id => !respondedPongNodes.has(id));
+    if (missingNodes.length > 0) {
+      missingNodes.forEach(id => setNodeVisual(id, "lit-red"));
+      playBeep(220, 0.3, "sawtooth");
+      document.getElementById("pb-diff").textContent = "Errore connessione pulsanti!";
+      alert(`⚠️ Pulsanti non collegati: ${missingNodes.map(id => "P" + id).join(", ")}.\nControlla che siano accesi oppure disattivali in ⚙️ Hardware.`);
+      return;
+    }
+    document.getElementById("pb-diff").textContent = `Tutti i ${activeNodes.length} pulsanti OK!`;
+    await new Promise(r => setTimeout(r, 300));
+  }
 
   // Sequenza acustica "Pronti - Via"
   document.getElementById("pb-diff").textContent = "Pronti...";
