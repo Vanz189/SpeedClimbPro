@@ -123,6 +123,11 @@ function playBeep(freq = 880, duration = 0.15, type = "sine") {
 
 // === INIZIO SEZIONE 5: LOGIN E NAVIGAZIONE ===
 let speedSubMode = "single"; // "single" | "challenge"
+let platesEnabled = false;
+let plateStartPressed = false;
+let isWaitingFlyingStart = false;
+let isCountingDownDelay = false;
+let delayCountdownTimer = null;
 
 document.getElementById("btn-login").addEventListener("click", async () => {
   if (!auth) {
@@ -176,11 +181,12 @@ document.querySelectorAll(".nav-btn").forEach(btn => {
 });
 
 document.getElementById("mode-speed-btn").addEventListener("click", () => {
-  if (isRunning) return;
+  if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
   currentMode = "speed";
   document.getElementById("mode-speed-btn").classList.add("active");
   document.getElementById("mode-react-btn").classList.remove("active");
   document.getElementById("speed-submode-bar").classList.remove("hidden");
+  if (platesEnabled) document.getElementById("plates-control-box").classList.remove("hidden");
   document.getElementById("react-options").classList.add("hidden");
   document.getElementById("vs-scoreboard").classList.add("hidden");
   document.getElementById("standard-timer-display").classList.remove("hidden");
@@ -189,18 +195,19 @@ document.getElementById("mode-speed-btn").addEventListener("click", () => {
 });
 
 document.getElementById("mode-react-btn").addEventListener("click", () => {
-  if (isRunning) return;
+  if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
   currentMode = "react";
   document.getElementById("mode-react-btn").classList.add("active");
   document.getElementById("mode-speed-btn").classList.remove("active");
   document.getElementById("speed-submode-bar").classList.add("hidden");
+  document.getElementById("plates-control-box").classList.add("hidden");
   document.getElementById("challenge-panel").classList.add("hidden");
   document.getElementById("react-options").classList.remove("hidden");
   document.getElementById("splits-title").textContent = "Tempi di Reazione";
 });
 
 document.getElementById("sub-single-btn").addEventListener("click", () => {
-  if (isRunning) return;
+  if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
   speedSubMode = "single";
   document.getElementById("sub-single-btn").classList.add("active");
   document.getElementById("sub-challenge-btn").classList.remove("active");
@@ -208,12 +215,29 @@ document.getElementById("sub-single-btn").addEventListener("click", () => {
 });
 
 document.getElementById("sub-challenge-btn").addEventListener("click", () => {
-  if (isRunning) return;
+  if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
   speedSubMode = "challenge";
   document.getElementById("sub-challenge-btn").classList.add("active");
   document.getElementById("sub-single-btn").classList.remove("active");
   document.getElementById("challenge-panel").classList.remove("hidden");
   renderChallengeAthletesSelector();
+});
+
+// Interruttore Piastre Parete (in Hardware) + Selettore Tipo Partenza
+document.getElementById("toggle-plates").addEventListener("change", (e) => {
+  platesEnabled = e.target.checked;
+  const box = document.getElementById("plates-control-box");
+  if (platesEnabled && currentMode === "speed") {
+    box.classList.remove("hidden");
+  } else {
+    box.classList.add("hidden");
+  }
+  sendEspCommand(platesEnabled ? "PLATES:1" : "PLATES:0");
+});
+
+document.getElementById("plate-start-type").addEventListener("change", (e) => {
+  const isDelayed = e.target.value === "delayed";
+  document.getElementById("plate-delay-sec").classList.toggle("hidden", !isDelayed);
 });
 
 document.getElementById("react-game-type").addEventListener("change", (e) => {
@@ -228,6 +252,7 @@ document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
   sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
 });
 // === FINE SEZIONE 5: LOGIN E NAVIGAZIONE ===
+
 
 
 
@@ -257,9 +282,21 @@ function updateHrReadinessBar() {
     box.className = "hr-readiness-box recovering";
     const diff = liveBpm - targetHr;
     textEl.textContent = `⏳ RECUPERO IN CORSO: ${liveBpm} / ${targetHr} BPM (-${diff} al via)`;
-    // Barra proporzionale: scende verso il 100% man mano che il cuore si avvicina al target
     const pct = Math.max(10, Math.min(95, Math.round((targetHr / liveBpm) * 100)));
     fillEl.style.width = pct + "%";
+  }
+}
+
+function updateFootBadgeUI(pressed) {
+  plateStartPressed = pressed;
+  const badge = document.getElementById("plate-foot-badge");
+  if (!badge) return;
+  if (pressed) {
+    badge.className = "foot-badge ready";
+    badge.textContent = "🦶 Pedana: PRONTA";
+  } else {
+    badge.className = "foot-badge free";
+    badge.textContent = "🦶 Pedana: LIBERA";
   }
 }
 
@@ -283,6 +320,7 @@ document.getElementById("btn-ble-esp").addEventListener("click", async () => {
     document.getElementById("esp-status").textContent = "OK";
     
     sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
+    sendEspCommand(platesEnabled ? "PLATES:1" : "PLATES:0");
   } catch (err) {
     alert("Connessione ESP32 non riuscita: " + err.message);
   }
@@ -318,15 +356,32 @@ function handleEspNotification(event) {
     const msg = line.trim();
     if (!msg) continue;
 
-    if (msg.startsWith("PONG:")) {
+    if (msg.startsWith("PLATE_START:")) {
+      updateFootBadgeUI(msg.split(":")[1] === "1");
+    } else if (msg.startsWith("FALSE_START:")) {
+      const reactVal = parseFloat(msg.split(":")[1]);
+      handleFalseStartFromPlate(reactVal);
+    } else if (msg.startsWith("REACT_START:")) {
+      const reactVal = parseFloat(msg.split(":")[1]);
+      handleValidPlateReaction(reactVal);
+    } else if (msg === "FLYING_GO") {
+      handleFlyingStartGo();
+    } else if (msg === "FLYING_RESET") {
+      handleFlyingStartReset();
+    } else if (msg.startsWith("PLATE_TOP:")) {
+      const exactTotal = parseFloat(msg.split(":")[1]);
+      handlePlateTopHit(exactTotal);
+    } else if (msg.startsWith("PONG:")) {
       const nodeId = parseInt(msg.split(":")[1]);
       if (!isNaN(nodeId)) {
         respondedPongNodes.add(nodeId);
         setNodeVisual(nodeId, "lit-green");
       }
     } else if (msg.startsWith("HIT:")) {
-      const nodeId = parseInt(msg.split(":")[1]);
-      if (!isNaN(nodeId)) onSensorTriggered(nodeId);
+      const parts = msg.split(":");
+      const nodeId = parseInt(parts[1]);
+      const exactSplit = parts[2] ? parseFloat(parts[2]) : null;
+      if (!isNaN(nodeId)) onSensorTriggered(nodeId, exactSplit);
     } else if (msg.startsWith("ALT:") && altimeterEnabled) {
       currentAltitude = parseFloat(msg.split(":")[1]);
       document.getElementById("live-altitude").textContent = currentAltitude.toFixed(2) + " m";
@@ -369,14 +424,21 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 
 
-// === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PENALITÀ ===
+// === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
+let officialBeepAbort = false;
+
 document.getElementById("btn-start").addEventListener("click", async () => {
-  if (activeNodes.length === 0) return alert("Seleziona almeno un pulsante attivo nelle impostazioni!");
   if (currentMode === "speed" && speedSubMode === "challenge" && !challengeState.active) {
     return alert("Configura i partecipanti e premi 'AVVIA QUALIFICHE' nel pannello Sfida!");
   }
 
+  const usePlates = (currentMode === "speed" && platesEnabled);
+  if (!usePlates && activeNodes.length === 0) {
+    return alert("Seleziona almeno un pulsante attivo nelle impostazioni!");
+  }
+
   clearInterval(hrrInterval);
+  clearInterval(delayCountdownTimer);
   document.getElementById("hrr-badge").classList.add("hidden");
   document.getElementById("save-panel").classList.add("hidden");
 
@@ -384,11 +446,12 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   hitNodesInRun.clear();
   triggeredHolds.clear();
   maxRunBpm = liveBpm;
+  officialBeepAbort = false;
   renderSplitsTable();
   resetNodesVisual();
 
-  // TEST AUTOMATICO DI CONNESSIONE PULSANTI (450ms)
-  if (espRxChar) {
+  // 1. TEST AUTOMATICO PULSANTI LASER (solo se ci sono pulsanti attivi)
+  if (espRxChar && activeNodes.length > 0) {
     document.getElementById("pb-diff").textContent = "Verifica pulsanti...";
     respondedPongNodes.clear();
     await sendEspCommand("CHECK");
@@ -402,22 +465,89 @@ document.getElementById("btn-start").addEventListener("click", async () => {
       alert(`⚠️ Pulsanti non collegati: ${missingNodes.map(id => "P" + id).join(", ")}.\nControlla che siano accesi oppure disattivali in ⚙️ Hardware.`);
       return;
     }
-    document.getElementById("pb-diff").textContent = `Tutti i ${activeNodes.length} pulsanti OK!`;
-    await new Promise(r => setTimeout(r, 300));
   }
 
-  // Sequenza acustica "Pronti - Via"
-  document.getElementById("pb-diff").textContent = "Pronti...";
+  // 2. RAMO CON PIASTRE PARETE ATTIVE (START GPIO 4 & TOP GPIO 5)
+  if (usePlates) {
+    const startType = document.getElementById("plate-start-type").value;
+
+    if (startType === "official") {
+      if (!plateStartPressed) {
+        playBeep(220, 0.35, "sawtooth");
+        document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Posizionarsi in pedana!</span>`;
+        return alert("⚠️ Posizionarsi in pedana!\nAppoggia il piede sulla Piastra di Start prima di avviare.");
+      }
+      await runOfficialIfscStartSequence(true);
+    }
+    else if (startType === "flying") {
+      isWaitingFlyingStart = true;
+      document.getElementById("btn-start").classList.add("hidden");
+      document.getElementById("running-controls").classList.remove("hidden");
+      document.getElementById("main-clock").textContent = "00.000";
+      await sendEspCommand("ARM_FLYING");
+
+      if (!plateStartPressed) {
+        document.getElementById("pb-diff").innerHTML = `<span style="color:var(--warning)">⏳ Posizionarsi in pedana...</span>`;
+      } else {
+        document.getElementById("pb-diff").innerHTML = `<span class="pb-better">✅ Piede OK: stacca per partire!</span>`;
+      }
+    }
+    else if (startType === "delayed") {
+      let remSec = parseInt(document.getElementById("plate-delay-sec").value) || 8;
+      isCountingDownDelay = true;
+      document.getElementById("btn-start").classList.add("hidden");
+      document.getElementById("running-controls").classList.remove("hidden");
+      document.getElementById("pb-diff").textContent = `Posizionarsi in pedana (${remSec}s)...`;
+
+      delayCountdownTimer = setInterval(async () => {
+        remSec--;
+        if (remSec > 0) {
+          document.getElementById("pb-diff").textContent = `Posizionarsi in pedana (${remSec}s)...`;
+          if (remSec <= 3) playBeep(520, 0.12);
+        } else {
+          clearInterval(delayCountdownTimer);
+          isCountingDownDelay = false;
+
+          if (!plateStartPressed) {
+            playBeep(220, 0.4, "sawtooth");
+            document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Posizionarsi in pedana! Partenza annullata</span>`;
+            document.getElementById("btn-start").classList.remove("hidden");
+            document.getElementById("running-controls").classList.add("hidden");
+            return;
+          }
+          await runOfficialIfscStartSequence(true);
+        }
+      }, 1000);
+    }
+    return;
+  }
+
+  // 3. RAMO SOLO PULSANTI LASER (Senza piastre a parete, tempi ufficiali IFSC 1.000s)
+  await runOfficialIfscStartSequence(false);
+});
+
+async function runOfficialIfscStartSequence(withPlates) {
+  officialBeepAbort = false;
+  document.getElementById("btn-start").classList.add("hidden");
+  document.getElementById("running-controls").classList.remove("hidden");
+
+  if (withPlates) await sendEspCommand("ARM_OFFICIAL");
+
+  document.getElementById("pb-diff").textContent = "Pronti... (1)";
   playBeep(440, 0.2);
-  await new Promise(r => setTimeout(r, 900));
+  await new Promise(r => setTimeout(r, 1000));
+  if (officialBeepAbort) return;
+
+  document.getElementById("pb-diff").textContent = "Attenti... (2)";
   playBeep(440, 0.2);
-  await new Promise(r => setTimeout(r, 900));
+  await new Promise(r => setTimeout(r, 1000));
+  if (officialBeepAbort) return;
+
   playBeep(880, 0.35);
+  if (withPlates) await sendEspCommand("GO_BEEP");
 
   isRunning = true;
   startTime = performance.now();
-  document.getElementById("btn-start").classList.add("hidden");
-  document.getElementById("running-controls").classList.remove("hidden");
   document.getElementById("pb-diff").textContent = "In corso...";
 
   if (altimeterEnabled) sendEspCommand("ALT_ZERO");
@@ -431,15 +561,103 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   } else {
     startReactionGame();
   }
+}
+// Eventi ricevuti dal Master per le Piastre Start & Top
+function handleFalseStartFromPlate(reactSec) {
+  officialBeepAbort = true;
+  isRunning = false;
+  clearInterval(timerInterval);
+  sendEspCommand("ALL_OFF");
+  resetNodesVisual();
+
+  playBeep(180, 0.5, "sawtooth");
+  document.getElementById("btn-start").classList.remove("hidden");
+  document.getElementById("running-controls").classList.add("hidden");
+  document.getElementById("main-clock").textContent = "00.000";
+
+  const labelText = reactSec < 0
+    ? "❌ FALSA PARTENZA (Anticipo prima del Via!)"
+    : `❌ FALSA PARTENZA (Reazione ${reactSec.toFixed(3)}s < 0.100s)`;
+  document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">${labelText}</span>`;
+}
+
+function handleValidPlateReaction(reactSec) {
+  if (!isRunning) return;
+  splits.unshift({
+    index: 1,
+    label: "🦶 Reazione Pedana Start",
+    timeSec: reactSec,
+    deltaSec: reactSec,
+    bpm: liveBpm
+  });
+  splits.forEach((s, idx) => s.index = idx + 1);
+  renderSplitsTable();
+}
+
+function handleFlyingStartGo() {
+  if (!isWaitingFlyingStart && !isRunning) return;
+  isWaitingFlyingStart = false;
+  isRunning = true;
+  startTime = performance.now();
+  splits = [];
+  hitNodesInRun.clear();
+  triggeredHolds.clear();
+  renderSplitsTable();
+
+  document.getElementById("pb-diff").textContent = "⚡ Lanciata in corso...";
+  if (altimeterEnabled) sendEspCommand("ALT_ZERO");
+
+  activeNodes.forEach(id => {
+    sendEspCommand(`LED:${id}:G`);
+    setNodeVisual(id, "lit-green");
+  });
+  clearInterval(timerInterval);
+  timerInterval = setInterval(updateStandardClock, 16);
+}
+
+function handleFlyingStartReset() {
+  isRunning = false;
+  isWaitingFlyingStart = true;
+  clearInterval(timerInterval);
+  resetNodesVisual();
+  splits = [];
+  hitNodesInRun.clear();
+  triggeredHolds.clear();
+  renderSplitsTable();
+
+  document.getElementById("main-clock").textContent = "00.000";
+  document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🔄 Reset! Piede OK: stacca per ripartire</span>`;
+  playBeep(520, 0.1);
+}
+
+function handlePlateTopHit(exactTotalSec) {
+  if (!isRunning) return;
+  document.getElementById("main-clock").textContent = exactTotalSec.toFixed(3);
+  const prevTime = splits.length > 0 ? splits[splits.length - 1].timeSec : 0;
+  splits.push({
+    index: splits.length + 1,
+    label: "🏁 PIASTRA TOP",
+    timeSec: exactTotalSec,
+    deltaSec: Math.max(0, exactTotalSec - prevTime),
+    bpm: liveBpm
+  });
+  renderSplitsTable();
+  stopSession(true, false);
+}
+
+document.getElementById("btn-stop").addEventListener("click", () => {
+  officialBeepAbort = true;
+  isWaitingFlyingStart = false;
+  isCountingDownDelay = false;
+  clearInterval(delayCountdownTimer);
+  sendEspCommand("DISARM_PLATES");
+  stopSession(false, false);
 });
 
-document.getElementById("btn-stop").addEventListener("click", () => stopSession(false, false));
-
-// Tasto Penalità Scivolata (assegna tempo penalità e avanza il turno se in torneo)
 document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   if (!isRunning) return;
+  sendEspCommand("DISARM_PLATES");
   const elapsed = (performance.now() - startTime) / 1000;
-  // Penalità: 25.000s (oppure tempo trascorso + 10s se già oltre i 15s)
   const penaltyTime = Math.max(25.000, elapsed + 10.000);
   document.getElementById("main-clock").textContent = penaltyTime.toFixed(3);
   splits.push({
@@ -458,9 +676,9 @@ function updateStandardClock() {
   document.getElementById("main-clock").textContent = elapsed.toFixed(3);
 }
 
-function onSensorTriggered(nodeId) {
+function onSensorTriggered(nodeId, exactSplitSec = null) {
   if (!isRunning || !activeNodes.includes(nodeId)) return;
-  const nowSec = (performance.now() - startTime) / 1000;
+  const nowSec = exactSplitSec !== null ? exactSplitSec : ((performance.now() - startTime) / 1000);
 
   if (currentMode === "speed") {
     if (hitNodesInRun.has(nodeId)) return;
@@ -474,12 +692,12 @@ function onSensorTriggered(nodeId) {
       index: splits.length + 1,
       label: `Pulsante P${nodeId}`,
       timeSec: nowSec,
-      deltaSec: nowSec - prevTime,
+      deltaSec: Math.max(0, nowSec - prevTime),
       bpm: liveBpm
     });
     renderSplitsTable();
 
-    if (hitNodesInRun.size >= activeNodes.length) {
+    if (!platesEnabled && hitNodesInRun.size >= activeNodes.length) {
       stopSession(true, false);
     }
   } else {
@@ -504,8 +722,7 @@ function checkAltimeterHolds(alt) {
     }
   });
 }
-// === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PENALITÀ ===
-
+// === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
 
 
 // === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB ===

@@ -12,19 +12,17 @@
   <link rel="icon" type="image/png" href="logo.png" />
   <link rel="apple-touch-icon" href="logo.png" />
   <link rel="manifest" href="manifest.json" />
-  <title>Speed Climb Pro - Telemetria & Reattività</title>
+  <title>Monkeys Speed Team - Telemetria & Reattività</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <!-- === FINE SEZIONE 1: HEAD E LIBRERIE === -->
-
-
 
 <body>
 
   <!-- === INIZIO SEZIONE 2: SCHERMATA LOGIN === -->
   <div id="login-screen" class="screen active">
     <div class="login-card">
-      <h1>⚡ SPEED CLIMB PRO</h1>
+      <h1>🐒 MONKEYS SPEED TEAM</h1>
       <p class="subtitle">Accesso Staff Palestra</p>
       <button id="btn-login" class="btn btn-primary btn-large">ENTRA IN PALESTRA</button>
       <button id="btn-demo-mode" class="btn btn-secondary full-width" style="margin-top:12px;">Modalità Offline (Senza Cloud)</button>
@@ -33,12 +31,11 @@
   </div>
   <!-- === FINE SEZIONE 2: SCHERMATA LOGIN === -->
 
-
-    <!-- === INIZIO SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
+  <!-- === INIZIO SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
   <div id="app-screen" class="screen">
     
     <header class="top-bar">
-      <div class="brand">⚡ SPEED PRO</div>
+      <div class="brand">🐒 MONKEYS SPEED</div>
       <div class="ble-controls">
         <button id="btn-ble-esp" class="badge-btn disconnected">
           🔵 ESP32: <span id="esp-status">Off</span>
@@ -92,9 +89,29 @@
         <button id="sub-challenge-btn" class="submode-btn">🏆 Sfida / Torneo</button>
       </div>
 
+      <!-- BOX MODALITÀ PIASTRE START & TOP (Visibile quando Piastre sono attive) -->
+      <div id="plates-control-box" class="plates-box hidden">
+        <div class="plates-status-row">
+          <span style="font-weight:700; font-size:0.85rem;">🏁 Piastre Parete</span>
+          <span id="plate-foot-badge" class="foot-badge free">🦶 Pedana: LIBERA</span>
+        </div>
+        <div class="form-row" style="margin-top:8px;">
+          <select id="plate-start-type" style="flex:2; padding:8px; font-size:0.85rem;">
+            <option value="official">🏁 Ufficiale (Beep IFSC 1.0s)</option>
+            <option value="flying">⚡ Lanciata (Stacco Piede + Auto-Reset)</option>
+            <option value="delayed">⏱️ Ritardata (Allenamento da solo)</option>
+          </select>
+          <select id="plate-delay-sec" class="hidden" style="flex:1; padding:8px; font-size:0.85rem;">
+            <option value="5">5 sec</option>
+            <option value="8" selected>8 sec</option>
+            <option value="10">10 sec</option>
+            <option value="15">15 sec</option>
+          </select>
+        </div>
+      </div>
+
       <!-- PANNELLO CONFIGURAZIONE E GESTIONE SFIDA / TORNEO -->
       <div id="challenge-panel" class="card hidden">
-        <!-- Fase 0: Setup Partecipanti e Formato -->
         <div id="challenge-setup">
           <div class="card-header">
             <h3>🏆 Configura Sfida Speed (1 Via)</h3>
@@ -110,7 +127,6 @@
           <p class="hint">Seleziona i partecipanti (min. 2):</p>
           <div id="challenge-athletes-list" class="checkbox-grid" style="margin-bottom:12px;"></div>
 
-          <!-- Box Abbinamento Coppie (visibile solo se formato = pairs) -->
           <div id="pairs-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
             <div class="form-row" style="margin-bottom:8px;">
               <button id="btn-pairs-balanced" class="btn btn-small btn-primary full-width">⚖️ Crea Coppie Bilanciate (PB)</button>
@@ -122,7 +138,6 @@
           <button id="btn-start-challenge" class="btn btn-success full-width">🚀 AVVIA QUALIFICHE (2 SALITE A TESTA)</button>
         </div>
 
-        <!-- Fase 1 & 2: Torneo in Corso (Turni + Classifica / Tabellone) -->
         <div id="challenge-active" class="hidden">
           <div class="card-header">
             <span id="challenge-phase-badge" class="badge-phase">QUALIFICHE - TURNO 1/2</span>
@@ -135,7 +150,6 @@
             <span id="turn-athlete-info">--</span>
           </div>
 
-          <!-- Tabella Classifica Qualifiche / Tabellone Finali -->
           <div id="challenge-standings-box" class="table-wrapper" style="margin-top:10px;"></div>
 
           <div id="challenge-actions-row" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
@@ -234,6 +248,7 @@
     </main>
     <!-- === FINE SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
 
+
     <!-- === INIZIO SEZIONE 5: VISTA STORICO & GRAFICI === -->
     <main id="tab-history" class="tab-content">
       <!-- Classifica Generale Campionato Palestra -->
@@ -287,10 +302,22 @@
     <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
     <main id="tab-settings" class="tab-content">
       <div class="card">
+        <div class="card-header" style="margin-bottom:4px;">
+          <h3>🏁 Piastre Parete (Start GPIO 4 & Top GPIO 5)</h3>
+          <label class="toggle-switch">
+            <input type="checkbox" id="toggle-plates" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <p class="hint" style="margin-bottom:0;">Attiva per usare pedana di Start e piastra di Top ufficiali (i pulsanti laser fungono da intertempi).</p>
+      </div>
+
+      <div class="card">
         <h3>Pulsanti Attivi nel Circuito</h3>
-        <p class="hint">Seleziona quali pulsanti (ID 2-7) sono accesi e posizionati.</p>
+        <p class="hint">Seleziona quali pulsanti laser (ID 2-7) sono accesi e posizionati.</p>
         <div id="active-nodes-config" class="checkbox-grid"></div>
       </div>
+
       <div class="card">
         <h3>Sensibilità Sensori Laser (VL53L0X)</h3>
         <p class="hint">Distanza massima di rilevamento passaggio (mm):</p>
@@ -304,6 +331,7 @@
           <button class="btn btn-small btn-primary" onclick="sendSensorDistance(document.getElementById('dist-slider').value)">Applica</button>
         </div>
       </div>
+
       <div class="card">
         <h3>Mappa Altezza Prese (Per Altimetro BMP390)</h3>
         <p class="hint">Inserisci le quote delle prese chiave (in metri):</p>
@@ -314,12 +342,13 @@
           <button id="btn-add-hold" class="btn btn-small btn-primary">+ Aggiungi</button>
         </div>
       </div>
-      <!-- Gestione Anagrafica Atleti (Modifica PB/Dati ed Elimina) -->
+
       <div class="card">
         <h3>👥 Gestione Atleti Palestra</h3>
         <p class="hint">Modifica Nome, Anno, Personal Best (PB), Soglia BPM o elimina un atleta:</p>
         <div id="manage-athletes-list"></div>
       </div>
+
       <div class="card">
         <button id="btn-logout" class="btn btn-danger full-width">Esci dall'Account</button>
       </div>

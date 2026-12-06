@@ -179,12 +179,34 @@ input:checked + .slider::before { transform: translateX(16px); }
 }
 .mode-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
 
-.submode-switcher { display: flex; gap: 8px; margin-bottom: 15px; }
+.submode-switcher { display: flex; gap: 8px; margin-bottom: 12px; }
 .submode-btn {
   flex: 1; padding: 9px; border-radius: 8px; border: 1px solid var(--border);
   background: var(--bg-dark); color: var(--text-muted); font-size: 0.85rem; font-weight: 700; cursor: pointer;
 }
 .submode-btn.active { background: #334155; color: #f8fafc; border-color: var(--primary); }
+
+/* Box Piastre Start & Top */
+.plates-box {
+  background: var(--bg-card);
+  border: 1px solid var(--primary);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+}
+.plates-status-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.foot-badge {
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+.foot-badge.free { background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid var(--danger); }
+.foot-badge.ready { background: rgba(34, 197, 94, 0.25); color: #86efac; border: 1px solid var(--success); }
 
 .btn-warning { background: var(--warning); color: #052e16; }
 
@@ -271,7 +293,6 @@ input:checked + .slider::before { transform: translateX(16px); }
 
 .action-buttons { margin-bottom: 15px; }
 /* === FINE SEZIONE 3: CRONOMETRO, SFIDA 1VS1 E STATO PULSANTI === */
-
 
 
 
