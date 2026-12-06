@@ -34,7 +34,7 @@
   <!-- === FINE SEZIONE 2: SCHERMATA LOGIN === -->
 
 
-  <!-- === INIZIO SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
+    <!-- === INIZIO SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
   <div id="app-screen" class="screen">
     
     <header class="top-bar">
@@ -58,15 +58,26 @@
       </div>
       <div class="athlete-stats-row">
         <span>PB: <strong id="athlete-pb">--.--- s</strong></span>
-        <span>Quota: <strong id="live-altitude">0.00 m</strong></span>
+        <span>Soglia Rec: <input type="number" id="athlete-target-hr" value="120" min="60" max="200" style="width:62px; padding:4px 6px; margin:0; font-size:0.85rem; text-align:center;" title="BPM target prima della prossima salita" /> bpm</span>
         <label class="toggle-switch">
           <input type="checkbox" id="toggle-altimeter" />
           <span class="slider"></span>
           <span class="toggle-label">BMP390</span>
         </label>
       </div>
+      <!-- Barra stato recupero cardio Rosso/Verde (non bloccante) -->
+      <div id="hr-readiness-box" class="hr-readiness-box waiting">
+        <div class="hr-readiness-header">
+          <span id="hr-readiness-text">❤️ Connetti fascia cardio per stato recupero</span>
+          <span id="live-altitude" style="font-size:0.75rem; opacity:0.8;">0.00 m</span>
+        </div>
+        <div class="hr-bar-track">
+          <div id="hr-bar-fill" class="hr-bar-fill" style="width: 0%;"></div>
+        </div>
+      </div>
     </section>
     <!-- === FINE SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
+
 
     <!-- === INIZIO SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
     <main id="tab-timer" class="tab-content active">
@@ -226,12 +237,13 @@
     <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
   </div>
 
-  <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->
+   <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->
   <div id="modal-athlete" class="modal hidden">
     <div class="modal-content">
       <h3>Nuovo Atleta</h3>
       <input type="text" id="new-athlete-name" placeholder="Nome e Cognome" />
       <input type="number" id="new-athlete-year" placeholder="Anno di nascita (es. 2008)" />
+      <input type="number" id="new-athlete-target-hr" placeholder="Target Recupero BPM (es. 120)" value="120" min="60" max="200" />
       <div class="form-row">
         <button id="btn-cancel-athlete" class="btn btn-secondary full-width">Annulla</button>
         <button id="btn-confirm-athlete" class="btn btn-primary full-width">Salva Atleta</button>
@@ -239,6 +251,7 @@
     </div>
   </div>
   <!-- === FINE SEZIONE 8: MODALE NUOVO ATLETA === -->
+
 
   <script src="app.js"></script>
 </body>

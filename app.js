@@ -205,6 +205,35 @@ document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
 // === INIZIO SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 let respondedPongNodes = new Set();
 
+function updateHrReadinessBar() {
+  const box = document.getElementById("hr-readiness-box");
+  const textEl = document.getElementById("hr-readiness-text");
+  const fillEl = document.getElementById("hr-bar-fill");
+  if (!box || !textEl || !fillEl) return;
+
+  const targetHr = parseInt(document.getElementById("athlete-target-hr").value) || 120;
+
+  if (!liveBpm || liveBpm <= 0) {
+    box.className = "hr-readiness-box waiting";
+    textEl.textContent = "❤️ Connetti fascia cardio per stato recupero";
+    fillEl.style.width = "0%";
+    return;
+  }
+
+  if (liveBpm <= targetHr) {
+    box.className = "hr-readiness-box ready";
+    textEl.textContent = `✅ PRONTO A PARTIRE: ${liveBpm} / ${targetHr} BPM`;
+    fillEl.style.width = "100%";
+  } else {
+    box.className = "hr-readiness-box recovering";
+    const diff = liveBpm - targetHr;
+    textEl.textContent = `⏳ RECUPERO IN CORSO: ${liveBpm} / ${targetHr} BPM (-${diff} al via)`;
+    // Barra proporzionale: scende verso il 100% man mano che il cuore si avvicina al target
+    const pct = Math.max(10, Math.min(95, Math.round((targetHr / liveBpm) * 100)));
+    fillEl.style.width = pct + "%";
+  }
+}
+
 document.getElementById("btn-ble-esp").addEventListener("click", async () => {
   try {
     espDevice = await navigator.bluetooth.requestDevice({
@@ -298,6 +327,7 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
       liveBpm = is16Bit ? value.getUint16(1, true) : value.getUint8(1);
       document.getElementById("hr-live").textContent = liveBpm;
       if (isRunning && liveBpm > maxRunBpm) maxRunBpm = liveBpm;
+      updateHrReadinessBar();
     });
 
     const btn = document.getElementById("btn-ble-hr");
@@ -308,6 +338,7 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
   }
 });
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
+
 
 // === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E ALTIMETRO ===
 document.getElementById("btn-start").addEventListener("click", async () => {
@@ -758,7 +789,23 @@ document.getElementById("select-athlete").addEventListener("change", (e) => {
   currentAthlete = athletesList.find(a => a.id === e.target.value) || null;
   document.getElementById("athlete-pb").textContent = currentAthlete && currentAthlete.pb
     ? currentAthlete.pb.toFixed(3) + " s" : "--.--- s";
+  
+  const savedTarget = (currentAthlete && currentAthlete.targetHr) ? currentAthlete.targetHr : 120;
+  document.getElementById("athlete-target-hr").value = savedTarget;
+  updateHrReadinessBar();
   loadAthleteHistory();
+});
+
+// Salva automaticamente su Firebase quando modifichi la soglia BPM nella barra atleta
+document.getElementById("athlete-target-hr").addEventListener("change", async (e) => {
+  const newTarget = parseInt(e.target.value) || 120;
+  updateHrReadinessBar();
+  if (currentAthlete) {
+    currentAthlete.targetHr = newTarget;
+    if (!isDemoMode && db) {
+      await db.collection("athletes").doc(currentAthlete.id).update({ targetHr: newTarget });
+    }
+  }
 });
 
 document.getElementById("btn-new-athlete").addEventListener("click", () => {
@@ -771,9 +818,10 @@ document.getElementById("btn-cancel-athlete").addEventListener("click", () => {
 document.getElementById("btn-confirm-athlete").addEventListener("click", async () => {
   const name = document.getElementById("new-athlete-name").value.trim();
   const birthYear = parseInt(document.getElementById("new-athlete-year").value) || 2005;
+  const targetHr = parseInt(document.getElementById("new-athlete-target-hr").value) || 120;
   if (!name) return;
 
-  const newAth = { name, birthYear, pb: null };
+  const newAth = { name, birthYear, pb: null, targetHr };
   if (!isDemoMode && db) {
     const docRef = await db.collection("athletes").add(newAth);
     newAth.id = docRef.id;
@@ -784,6 +832,8 @@ document.getElementById("btn-confirm-athlete").addEventListener("click", async (
   await loadAthletes();
   document.getElementById("select-athlete").value = newAth.id;
   currentAthlete = newAth;
+  document.getElementById("athlete-target-hr").value = targetHr;
+  updateHrReadinessBar();
   document.getElementById("modal-athlete").classList.add("hidden");
 });
 
@@ -906,9 +956,9 @@ document.getElementById("btn-export-csv").addEventListener("click", () => {
   a.click();
 });
 
-// Registrazione Service Worker per installazione PWA su smartphone
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 // === FINE SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
+
 
