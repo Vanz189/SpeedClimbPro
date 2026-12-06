@@ -255,7 +255,6 @@ document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
 
 
 
-
 // === INIZIO SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 let respondedPongNodes = new Set();
 
@@ -297,6 +296,17 @@ function updateFootBadgeUI(pressed) {
   } else {
     badge.className = "foot-badge free";
     badge.textContent = "🦶 Pedana: LIBERA";
+
+    if (platesEnabled && currentMode === "speed" && expectedGoTimeMs > 0) {
+      const diffSec = (performance.now() - expectedGoTimeMs) / 1000;
+      if (diffSec < 0.100) {
+        expectedGoTimeMs = 0;
+        handleFalseStartFromPlate(diffSec);
+      } else if (isRunning && splits.length === 0) {
+        expectedGoTimeMs = 0;
+        handleValidPlateReaction(diffSec);
+      }
+    }
   }
 }
 
@@ -359,11 +369,17 @@ function handleEspNotification(event) {
     if (msg.startsWith("PLATE_START:")) {
       updateFootBadgeUI(msg.split(":")[1] === "1");
     } else if (msg.startsWith("FALSE_START:")) {
-      const reactVal = parseFloat(msg.split(":")[1]);
-      handleFalseStartFromPlate(reactVal);
+      if (expectedGoTimeMs > 0) {
+        const reactVal = parseFloat(msg.split(":")[1]);
+        expectedGoTimeMs = 0;
+        handleFalseStartFromPlate(reactVal);
+      }
     } else if (msg.startsWith("REACT_START:")) {
-      const reactVal = parseFloat(msg.split(":")[1]);
-      handleValidPlateReaction(reactVal);
+      if (expectedGoTimeMs > 0) {
+        const reactVal = parseFloat(msg.split(":")[1]);
+        expectedGoTimeMs = 0;
+        handleValidPlateReaction(reactVal);
+      }
     } else if (msg === "FLYING_GO") {
       handleFlyingStartGo();
     } else if (msg === "FLYING_RESET") {
@@ -424,8 +440,10 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 
 
+
 // === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
 let officialBeepAbort = false;
+let expectedGoTimeMs = 0;
 
 document.getElementById("btn-start").addEventListener("click", async () => {
   if (currentMode === "speed" && speedSubMode === "challenge" && !challengeState.active) {
@@ -447,6 +465,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   triggeredHolds.clear();
   maxRunBpm = liveBpm;
   officialBeepAbort = false;
+  expectedGoTimeMs = 0;
   renderSplitsTable();
   resetNodesVisual();
 
@@ -522,7 +541,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return;
   }
 
-  // 3. RAMO SOLO PULSANTI LASER (Senza piastre a parete, tempi ufficiali IFSC 1.000s)
+  // 3. RAMO SOLO PULSANTI LASER
   await runOfficialIfscStartSequence(false);
 });
 
@@ -531,7 +550,12 @@ async function runOfficialIfscStartSequence(withPlates) {
   document.getElementById("btn-start").classList.add("hidden");
   document.getElementById("running-controls").classList.remove("hidden");
 
-  if (withPlates) await sendEspCommand("ARM_OFFICIAL");
+  if (withPlates) {
+    await sendEspCommand("ARM_OFFICIAL");
+    expectedGoTimeMs = performance.now() + 2000;
+  } else {
+    expectedGoTimeMs = 0;
+  }
 
   document.getElementById("pb-diff").textContent = "Pronti... (1)";
   playBeep(440, 0.2);
@@ -565,8 +589,10 @@ async function runOfficialIfscStartSequence(withPlates) {
 // Eventi ricevuti dal Master per le Piastre Start & Top
 function handleFalseStartFromPlate(reactSec) {
   officialBeepAbort = true;
+  expectedGoTimeMs = 0;
   isRunning = false;
   clearInterval(timerInterval);
+  sendEspCommand("DISARM_PLATES");
   sendEspCommand("ALL_OFF");
   resetNodesVisual();
 
@@ -658,6 +684,7 @@ function handlePlateTopHit(exactTotalSec) {
 
 document.getElementById("btn-stop").addEventListener("click", () => {
   officialBeepAbort = true;
+  expectedGoTimeMs = 0;
   isWaitingFlyingStart = false;
   isCountingDownDelay = false;
   clearInterval(delayCountdownTimer);
@@ -667,6 +694,7 @@ document.getElementById("btn-stop").addEventListener("click", () => {
 
 document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   if (!isRunning) return;
+  expectedGoTimeMs = 0;
   sendEspCommand("DISARM_PLATES");
   const elapsed = (performance.now() - startTime) / 1000;
   const penaltyTime = Math.max(25.000, elapsed + 10.000);
