@@ -122,6 +122,8 @@ function playBeep(freq = 880, duration = 0.15, type = "sine") {
 // === FINE SEZIONE 4: AUDIO SYNTH (BEEP PARTENZA E FEEDBACK) ===
 
 // === INIZIO SEZIONE 5: LOGIN E NAVIGAZIONE ===
+let speedSubMode = "single"; // "single" | "challenge"
+
 document.getElementById("btn-login").addEventListener("click", async () => {
   if (!auth) {
     document.getElementById("login-error").textContent = "Configura prima Firebase in app.js oppure usa la Modalità Offline.";
@@ -138,8 +140,10 @@ document.getElementById("btn-login").addEventListener("click", async () => {
 document.getElementById("btn-demo-mode").addEventListener("click", () => {
   isDemoMode = true;
   athletesList = [
-    { id: "demo1", name: "Marco Rossi (Demo)", birthYear: 2006, pb: 6.420 },
-    { id: "demo2", name: "Giulia Bianchi (Demo)", birthYear: 2008, pb: 7.150 }
+    { id: "demo1", name: "Marco Rossi (Demo)", birthYear: 2006, pb: 6.420, targetHr: 120 },
+    { id: "demo2", name: "Giulia Bianchi (Demo)", birthYear: 2008, pb: 7.150, targetHr: 125 },
+    { id: "demo3", name: "Luca Verdi (Demo)", birthYear: 2010, pb: 9.800, targetHr: 130 },
+    { id: "demo4", name: "Sara Neri (Demo)", birthYear: 2007, pb: 7.900, targetHr: 120 }
   ];
   enterApp();
 });
@@ -164,7 +168,10 @@ document.querySelectorAll(".nav-btn").forEach(btn => {
     document.querySelectorAll(".tab-content").forEach(t => t.classList.remove("active"));
     btn.classList.add("active");
     document.getElementById(btn.dataset.tab).classList.add("active");
-    if (btn.dataset.tab === "tab-history") updateHistoryView();
+    if (btn.dataset.tab === "tab-history") {
+      loadChampionshipLeaderboard();
+      updateHistoryView();
+    }
   });
 });
 
@@ -173,10 +180,12 @@ document.getElementById("mode-speed-btn").addEventListener("click", () => {
   currentMode = "speed";
   document.getElementById("mode-speed-btn").classList.add("active");
   document.getElementById("mode-react-btn").classList.remove("active");
+  document.getElementById("speed-submode-bar").classList.remove("hidden");
   document.getElementById("react-options").classList.add("hidden");
   document.getElementById("vs-scoreboard").classList.add("hidden");
   document.getElementById("standard-timer-display").classList.remove("hidden");
   document.getElementById("splits-title").textContent = "Dettaglio Intertempi & Split";
+  if (speedSubMode === "challenge") document.getElementById("challenge-panel").classList.remove("hidden");
 });
 
 document.getElementById("mode-react-btn").addEventListener("click", () => {
@@ -184,8 +193,27 @@ document.getElementById("mode-react-btn").addEventListener("click", () => {
   currentMode = "react";
   document.getElementById("mode-react-btn").classList.add("active");
   document.getElementById("mode-speed-btn").classList.remove("active");
+  document.getElementById("speed-submode-bar").classList.add("hidden");
+  document.getElementById("challenge-panel").classList.add("hidden");
   document.getElementById("react-options").classList.remove("hidden");
   document.getElementById("splits-title").textContent = "Tempi di Reazione";
+});
+
+document.getElementById("sub-single-btn").addEventListener("click", () => {
+  if (isRunning) return;
+  speedSubMode = "single";
+  document.getElementById("sub-single-btn").classList.add("active");
+  document.getElementById("sub-challenge-btn").classList.remove("active");
+  document.getElementById("challenge-panel").classList.add("hidden");
+});
+
+document.getElementById("sub-challenge-btn").addEventListener("click", () => {
+  if (isRunning) return;
+  speedSubMode = "challenge";
+  document.getElementById("sub-challenge-btn").classList.add("active");
+  document.getElementById("sub-single-btn").classList.remove("active");
+  document.getElementById("challenge-panel").classList.remove("hidden");
+  renderChallengeAthletesSelector();
 });
 
 document.getElementById("react-game-type").addEventListener("change", (e) => {
@@ -200,6 +228,7 @@ document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
   sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
 });
 // === FINE SEZIONE 5: LOGIN E NAVIGAZIONE ===
+
 
 
 // === INIZIO SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
@@ -340,10 +369,13 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 
 
-// === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E ALTIMETRO ===
+// === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PENALITÀ ===
 document.getElementById("btn-start").addEventListener("click", async () => {
   if (activeNodes.length === 0) return alert("Seleziona almeno un pulsante attivo nelle impostazioni!");
-  
+  if (currentMode === "speed" && speedSubMode === "challenge" && !challengeState.active) {
+    return alert("Configura i partecipanti e premi 'AVVIA QUALIFICHE' nel pannello Sfida!");
+  }
+
   clearInterval(hrrInterval);
   document.getElementById("hrr-badge").classList.add("hidden");
   document.getElementById("save-panel").classList.add("hidden");
@@ -385,7 +417,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   isRunning = true;
   startTime = performance.now();
   document.getElementById("btn-start").classList.add("hidden");
-  document.getElementById("btn-stop").classList.remove("hidden");
+  document.getElementById("running-controls").classList.remove("hidden");
   document.getElementById("pb-diff").textContent = "In corso...";
 
   if (altimeterEnabled) sendEspCommand("ALT_ZERO");
@@ -401,7 +433,25 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   }
 });
 
-document.getElementById("btn-stop").addEventListener("click", () => stopSession(false));
+document.getElementById("btn-stop").addEventListener("click", () => stopSession(false, false));
+
+// Tasto Penalità Scivolata (assegna tempo penalità e avanza il turno se in torneo)
+document.getElementById("btn-slip-penalty").addEventListener("click", () => {
+  if (!isRunning) return;
+  const elapsed = (performance.now() - startTime) / 1000;
+  // Penalità: 25.000s (oppure tempo trascorso + 10s se già oltre i 15s)
+  const penaltyTime = Math.max(25.000, elapsed + 10.000);
+  document.getElementById("main-clock").textContent = penaltyTime.toFixed(3);
+  splits.push({
+    index: splits.length + 1,
+    label: "⚠️ SCIVOLATA (Penalità)",
+    timeSec: penaltyTime,
+    deltaSec: penaltyTime,
+    bpm: liveBpm
+  });
+  renderSplitsTable();
+  stopSession(true, true);
+});
 
 function updateStandardClock() {
   const elapsed = (performance.now() - startTime) / 1000;
@@ -430,7 +480,7 @@ function onSensorTriggered(nodeId) {
     renderSplitsTable();
 
     if (hitNodesInRun.size >= activeNodes.length) {
-      stopSession(true);
+      stopSession(true, false);
     }
   } else {
     handleReactionHit(nodeId, nowSec);
@@ -454,7 +504,9 @@ function checkAltimeterHolds(alt) {
     }
   });
 }
-// === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E ALTIMETRO ===
+// === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PENALITÀ ===
+
+
 
 // === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
 function startReactionGame() {
@@ -475,7 +527,7 @@ function startReactionGame() {
       const rem = 30 - (performance.now() - startTime) / 1000;
       if (rem <= 0) {
         document.getElementById("vs-countdown").textContent = "0.0s";
-        stopSession(true);
+        stopSession(true, false);
       } else {
         document.getElementById("vs-countdown").textContent = rem.toFixed(1) + "s";
       }
@@ -490,7 +542,7 @@ function startReactionGame() {
 function nextReactionStep() {
   const game = document.getElementById("react-game-type").value;
   const targetHits = parseInt(document.getElementById("react-target-hits").value);
-  if (splits.length >= targetHits) return stopSession(true);
+  if (splits.length >= targetHits) return stopSession(true, false);
 
   sendEspCommand("ALL_OFF");
   resetNodesVisual();
@@ -556,7 +608,6 @@ async function nextMemoryRound() {
     resetNodesVisual();
   }
 
-  // Arma tutti i pulsanti in modalità silenziosa 'M' (LED spenti ma laser attivi)
   isShowingMemorySeq = false;
   activeNodes.forEach(id => sendEspCommand(`LED:${id}:M`));
   document.getElementById("pb-diff").textContent = "Tocca a te!";
@@ -614,7 +665,6 @@ function handleReactionHit(nodeId, nowSec) {
     if (nodeId === expected) {
       playBeep(660, 0.1);
       setNodeVisual(nodeId, "hit");
-      // Ri-arma il pulsante colpito nel caso nella sequenza ci sia due volte di fila lo stesso pulsante
       setTimeout(() => {
         resetNodesVisual();
         if (isRunning && !isShowingMemorySeq) sendEspCommand(`LED:${nodeId}:M`);
@@ -636,25 +686,33 @@ function handleReactionHit(nodeId, nowSec) {
     } else {
       playBeep(180, 0.4, "sawtooth");
       alert(`Errore! Hai raggiunto il livello ${memorySequence.length - 1}`);
-      stopSession(true);
+      stopSession(true, false);
     }
   }
 }
 
-function stopSession(completed) {
+function stopSession(completed, isSlipPenalty = false) {
   isRunning = false;
   clearInterval(timerInterval);
   sendEspCommand("ALL_OFF");
   document.getElementById("btn-start").classList.remove("hidden");
-  document.getElementById("btn-stop").classList.add("hidden");
+  document.getElementById("running-controls").classList.add("hidden");
 
   const finalTime = parseFloat(document.getElementById("main-clock").textContent);
 
   if (completed && splits.length > 0) {
-    playBeep(980, 0.4);
-    document.getElementById("save-panel").classList.remove("hidden");
+    playBeep(isSlipPenalty ? 250 : 980, 0.4);
 
-    if (currentMode === "speed" && currentAthlete && currentAthlete.pb) {
+    if (currentMode === "speed" && speedSubMode === "challenge" && challengeState.active) {
+      recordChallengeRunResult(finalTime, isSlipPenalty);
+      return;
+    }
+
+    document.getElementById("save-panel").classList.remove("hidden");
+    const outcomeRadios = document.querySelectorAll('input[name="outcome"]');
+    outcomeRadios.forEach(r => { if (r.value === (isSlipPenalty ? "Scivolata" : "Valida")) r.checked = true; });
+
+    if (currentMode === "speed" && currentAthlete && currentAthlete.pb && !isSlipPenalty) {
       const diff = finalTime - currentAthlete.pb;
       const diffEl = document.getElementById("pb-diff");
       if (diff < 0) {
@@ -662,6 +720,8 @@ function stopSession(completed) {
       } else {
         diffEl.innerHTML = `<span class="pb-worse">+${diff.toFixed(3)}s dal PB</span>`;
       }
+    } else if (isSlipPenalty) {
+      document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Scivolata - Penalità assegnata</span>`;
     }
 
     if (liveBpm > 0) startHeartRateRecovery(liveBpm);
@@ -680,6 +740,7 @@ function startHeartRateRecovery(peakBpm) {
   }, 1000);
 }
 // === FINE SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
+
 
 
 // === INIZIO SEZIONE 9: AGGIORNAMENTO UI E IMPOSTAZIONI HARDWARE ===
@@ -775,6 +836,8 @@ window.removeHold = (idx) => {
 // === FINE SEZIONE 9: AGGIORNAMENTO UI E IMPOSTAZIONI HARDWARE ===
 
 // === INIZIO SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
+let championshipCache = [];
+
 async function loadAthletes() {
   if (!isDemoMode && db) {
     const snap = await db.collection("athletes").orderBy("name").get();
@@ -783,6 +846,10 @@ async function loadAthletes() {
   const sel = document.getElementById("select-athlete");
   sel.innerHTML = `<option value="">-- Seleziona Atleta --</option>` +
     athletesList.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+
+  if (typeof renderChallengeAthletesSelector === "function") {
+    renderChallengeAthletesSelector();
+  }
 }
 
 document.getElementById("select-athlete").addEventListener("change", (e) => {
@@ -796,7 +863,6 @@ document.getElementById("select-athlete").addEventListener("change", (e) => {
   loadAthleteHistory();
 });
 
-// Salva automaticamente su Firebase quando modifichi la soglia BPM nella barra atleta
 document.getElementById("athlete-target-hr").addEventListener("change", async (e) => {
   const newTarget = parseInt(e.target.value) || 120;
   updateHrReadinessBar();
@@ -821,7 +887,7 @@ document.getElementById("btn-confirm-athlete").addEventListener("click", async (
   const targetHr = parseInt(document.getElementById("new-athlete-target-hr").value) || 120;
   if (!name) return;
 
-  const newAth = { name, birthYear, pb: null, targetHr };
+  const newAth = { name, birthYear, pb: null, targetHr, champPoints: 0, champWins: 0, champPodiums: 0 };
   if (!isDemoMode && db) {
     const docRef = await db.collection("athletes").add(newAth);
     newAth.id = docRef.id;
@@ -871,6 +937,40 @@ document.getElementById("btn-save-run").addEventListener("click", async () => {
   document.getElementById("run-notes").value = "";
   loadAthleteHistory();
 });
+
+async function loadChampionshipLeaderboard() {
+  const tbody = document.getElementById("championship-body");
+  if (!tbody) return;
+
+  if (!isDemoMode && db) {
+    const snap = await db.collection("athletes").get();
+    athletesList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+
+  const ranked = [...athletesList]
+    .filter(a => (a.champPoints || 0) > 0)
+    .sort((a, b) => (b.champPoints || 0) - (a.champPoints || 0) || (b.champWins || 0) - (a.champWins || 0));
+
+  if (ranked.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" class="empty-msg">Nessuna gara salvata nel campionato.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = ranked.map((a, idx) => {
+    const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}°`;
+    return `
+      <tr>
+        <td><strong>${medal}</strong></td>
+        <td><strong>${a.name}</strong></td>
+        <td>${a.champWins || 0}</td>
+        <td>${a.champPodiums || 0}</td>
+        <td><strong style="color:var(--primary)">${a.champPoints || 0} pt</strong></td>
+      </tr>
+    `;
+  }).join("");
+}
+
+document.getElementById("btn-refresh-champ").addEventListener("click", loadChampionshipLeaderboard);
 
 async function loadAthleteHistory() {
   if (!currentAthlete) return;
@@ -961,4 +1061,480 @@ if ("serviceWorker" in navigator) {
 }
 // === FINE SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
 
+
+// === INIZIO SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
+let challengeState = {
+  active: false,
+  format: "pure", // "pure" | "handicap" | "pairs"
+  phase: "setup", // "qualifying" | "finals" | "finished"
+  qualRound: 1,   // 1 o 2
+  entries: [],    // { id, name, members, pbSum, run1, run2, bestScore, finalRank }
+  turnIndex: 0,
+  subMemberIdx: 0,
+  pendingMember1Time: 0,
+  matches: [],
+  currentMatchIdx: 0,
+  currentMatchSide: "A"
+};
+
+let builtPairs = [];
+
+function renderChallengeAthletesSelector() {
+  const container = document.getElementById("challenge-athletes-list");
+  if (!container) return;
+  if (athletesList.length === 0) {
+    container.innerHTML = `<p class="hint">Aggiungi prima degli atleti dal tasto "+ Atleta" in alto.</p>`;
+    return;
+  }
+  container.innerHTML = athletesList.map(a => `
+    <label style="font-size:0.82rem;">
+      <input type="checkbox" class="chal-ath-chk" value="${a.id}" onchange="onChallengeSelectionChange()" />
+      ${a.name}
+    </label>
+  `).join("");
+  builtPairs = [];
+  renderPairsPreview();
+}
+
+document.getElementById("challenge-format").addEventListener("change", (e) => {
+  const isPairs = e.target.value === "pairs";
+  document.getElementById("pairs-builder-box").classList.toggle("hidden", !isPairs);
+  if (isPairs) buildPairs("balanced");
+});
+
+window.onChallengeSelectionChange = () => {
+  if (document.getElementById("challenge-format").value === "pairs") {
+    buildPairs("balanced");
+  }
+};
+
+document.getElementById("btn-pairs-balanced").addEventListener("click", () => buildPairs("balanced"));
+document.getElementById("btn-pairs-random").addEventListener("click", () => buildPairs("random"));
+
+function getSelectedChallengeAthletes() {
+  const checkedIds = Array.from(document.querySelectorAll(".chal-ath-chk:checked")).map(el => el.value);
+  return athletesList.filter(a => checkedIds.includes(a.id));
+}
+
+function buildPairs(strategy) {
+  const selected = getSelectedChallengeAthletes();
+  builtPairs = [];
+  if (selected.length < 4) {
+    renderPairsPreview();
+    return;
+  }
+
+  let pool = [...selected];
+  if (strategy === "random") {
+    pool.sort(() => Math.random() - 0.5);
+    for (let i = 0; i + 1 < pool.length; i += 2) {
+      builtPairs.push([pool[i], pool[i + 1]]);
+    }
+  } else {
+    pool.sort((a, b) => (a.pb || 15.0) - (b.pb || 15.0));
+    while (pool.length >= 2) {
+      const fast = pool.shift();
+      const slow = pool.pop();
+      builtPairs.push([fast, slow]);
+    }
+  }
+  renderPairsPreview();
+}
+
+function renderPairsPreview() {
+  const box = document.getElementById("pairs-preview-list");
+  if (!box) return;
+  const selected = getSelectedChallengeAthletes();
+  if (selected.length < 4) {
+    box.innerHTML = `<span style="color:var(--warning)">Seleziona almeno 4 atleti (numero pari) per formare le coppie.</span>`;
+    return;
+  }
+  box.innerHTML = builtPairs.map((pair, idx) => `
+    <div style="padding:4px 0; border-bottom:1px solid var(--border);">
+      <strong>Coppia ${idx + 1}:</strong> ${pair[0].name} + ${pair[1].name}
+    </div>
+  `).join("") + (selected.length % 2 !== 0 ? `<small style="color:var(--danger)">⚠️ Numero dispari: 1 atleta resta escluso.</small>` : "");
+}
+
+document.getElementById("btn-start-challenge").addEventListener("click", () => {
+  const format = document.getElementById("challenge-format").value;
+  const selected = getSelectedChallengeAthletes();
+
+  let entries = [];
+  if (format === "pairs") {
+    if (builtPairs.length < 2) return alert("Seleziona almeno 4 atleti per formare almeno 2 coppie!");
+    entries = builtPairs.map((pair, idx) => ({
+      id: `pair_${idx}`,
+      name: `${pair[0].name.split(" ")[0]} & ${pair[1].name.split(" ")[0]}`,
+      members: pair,
+      pbSum: (pair[0].pb || 15.0) + (pair[1].pb || 15.0),
+      run1: null,
+      run2: null,
+      bestScore: null,
+      finalRank: 99
+    }));
+  } else {
+    if (selected.length < 2) return alert("Seleziona almeno 2 atleti per avviare la sfida!");
+    entries = selected.map(a => ({
+      id: a.id,
+      name: a.name,
+      members: [a],
+      pbSum: a.pb || 15.0,
+      run1: null,
+      run2: null,
+      bestScore: null,
+      finalRank: 99
+    }));
+  }
+
+  challengeState = {
+    active: true,
+    format,
+    phase: "qualifying",
+    qualRound: 1,
+    entries,
+    turnIndex: 0,
+    subMemberIdx: 0,
+    pendingMember1Time: 0,
+    matches: [],
+    currentMatchIdx: 0,
+    currentMatchSide: "A"
+  };
+
+  document.getElementById("challenge-setup").classList.add("hidden");
+  document.getElementById("challenge-active").classList.remove("hidden");
+  document.getElementById("btn-generate-finals").classList.add("hidden");
+  document.getElementById("btn-save-championship").classList.add("hidden");
+  updateChallengeUI();
+});
+
+document.getElementById("btn-abort-challenge").addEventListener("click", () => {
+  if (!confirm("Vuoi chiudere la sfida in corso?")) return;
+  challengeState.active = false;
+  document.getElementById("challenge-active").classList.add("hidden");
+  document.getElementById("challenge-setup").classList.remove("hidden");
+});
+
+function computeScoreValue(rawTime, entry) {
+  if (challengeState.format === "handicap") {
+    return parseFloat((rawTime - entry.pbSum).toFixed(3));
+  }
+  return parseFloat(rawTime.toFixed(3));
+}
+
+function formatScoreDisplay(val) {
+  if (val === null || val === undefined) return "--";
+  if (challengeState.format === "handicap") {
+    return (val >= 0 ? "+" : "") + val.toFixed(3) + "s";
+  }
+  return val.toFixed(3) + "s";
+}
+
+function recordChallengeRunResult(rawTime, isSlip) {
+  const st = challengeState;
+
+  if (st.phase === "qualifying") {
+    const entry = st.entries[st.turnIndex];
+
+    if (st.format === "pairs" && st.subMemberIdx === 0) {
+      st.pendingMember1Time = rawTime;
+      st.subMemberIdx = 1;
+      updateChallengeUI();
+      return;
+    }
+
+    const totalEntryTime = st.format === "pairs" ? (st.pendingMember1Time + rawTime) : rawTime;
+    st.subMemberIdx = 0;
+    st.pendingMember1Time = 0;
+
+    const score = computeScoreValue(totalEntryTime, entry);
+    if (st.qualRound === 1) {
+      entry.run1 = score;
+      entry.bestScore = score;
+    } else {
+      entry.run2 = score;
+      entry.bestScore = Math.min(entry.run1, score);
+    }
+
+    st.turnIndex++;
+    if (st.turnIndex >= st.entries.length) {
+      if (st.qualRound === 1) {
+        st.qualRound = 2;
+        st.turnIndex = 0;
+      } else {
+        st.entries.sort((a, b) => a.bestScore - b.bestScore);
+        st.entries.forEach((e, i) => e.finalRank = i + 1);
+        document.getElementById("btn-generate-finals").classList.remove("hidden");
+      }
+    }
+    updateChallengeUI();
+
+  } else if (st.phase === "finals") {
+    const match = st.matches[st.currentMatchIdx];
+    const activeEntry = st.currentMatchSide === "A" ? match.entryA : match.entryB;
+
+    if (st.format === "pairs" && st.subMemberIdx === 0) {
+      st.pendingMember1Time = rawTime;
+      st.subMemberIdx = 1;
+      updateChallengeUI();
+      return;
+    }
+
+    const totalEntryTime = st.format === "pairs" ? (st.pendingMember1Time + rawTime) : rawTime;
+    st.subMemberIdx = 0;
+    st.pendingMember1Time = 0;
+
+    const score = computeScoreValue(totalEntryTime, activeEntry);
+    if (st.currentMatchSide === "A") {
+      match.scoreA = score;
+      st.currentMatchSide = "B";
+    } else {
+      match.scoreB = score;
+      if (match.scoreA <= match.scoreB) {
+        match.winner = match.entryA;
+        match.loser = match.entryB;
+      } else {
+        match.winner = match.entryB;
+        match.loser = match.entryA;
+      }
+      advanceFinalsBracket();
+    }
+    updateChallengeUI();
+  }
+}
+
+document.getElementById("btn-generate-finals").addEventListener("click", () => {
+  const st = challengeState;
+  st.entries.sort((a, b) => a.bestScore - b.bestScore);
+  st.phase = "finals";
+  st.matches = [];
+  st.currentMatchIdx = 0;
+  st.currentMatchSide = "A";
+  st.subMemberIdx = 0;
+
+  const n = st.entries.length;
+  let bracketPool = [...st.entries];
+  if (n % 2 !== 0) {
+    const topSeed = bracketPool.shift();
+    st.matches.push({
+      roundName: "Turno Eliminatorio (Bye)",
+      entryA: topSeed,
+      entryB: { name: "BYE (Passa il turno)", members: [], pbSum: 0 },
+      scoreA: topSeed.bestScore,
+      scoreB: 9999,
+      winner: topSeed,
+      loser: null
+    });
+  }
+
+  const roundLabel = bracketPool.length === 2 ? "FINALE 1°/2° POSTO" :
+                     bracketPool.length <= 4 ? "SEMIFINALI" : "QUARTI DI FINALE";
+
+  while (bracketPool.length >= 2) {
+    const high = bracketPool.shift();
+    const low = bracketPool.pop();
+    st.matches.push({
+      roundName: roundLabel,
+      entryA: high,
+      entryB: low,
+      scoreA: null,
+      scoreB: null,
+      winner: null,
+      loser: null
+    });
+  }
+
+  while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) {
+    st.currentMatchIdx++;
+  }
+
+  document.getElementById("btn-generate-finals").classList.add("hidden");
+  updateChallengeUI();
+});
+
+function advanceFinalsBracket() {
+  const st = challengeState;
+  st.currentMatchIdx++;
+
+  while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) {
+    st.currentMatchIdx++;
+  }
+
+  if (st.currentMatchIdx < st.matches.length) {
+    st.currentMatchSide = "A";
+    return;
+  }
+
+  const roundWinners = st.matches.map(m => m.winner);
+  const roundLosers = st.matches.filter(m => m.loser !== null).map(m => m.loser);
+
+  roundLosers.forEach((loser, idx) => {
+    loser.finalRank = roundWinners.length + idx + 1;
+  });
+
+  if (roundWinners.length === 1) {
+    roundWinners[0].finalRank = 1;
+    st.phase = "finished";
+    document.getElementById("btn-save-championship").classList.remove("hidden");
+  } else {
+    const nextLabel = roundWinners.length === 2 ? "FINALE 1°/2° POSTO" : "SEMIFINALI";
+    st.matches = [];
+    st.currentMatchIdx = 0;
+    st.currentMatchSide = "A";
+
+    let pool = [...roundWinners];
+    if (pool.length % 2 !== 0) {
+      const byeEntry = pool.shift();
+      st.matches.push({
+        roundName: nextLabel + " (Bye)",
+        entryA: byeEntry,
+        entryB: { name: "BYE", members: [] },
+        scoreA: 0,
+        scoreB: 9999,
+        winner: byeEntry,
+        loser: null
+      });
+    }
+    while (pool.length >= 2) {
+      st.matches.push({
+        roundName: nextLabel,
+        entryA: pool.shift(),
+        entryB: pool.pop(),
+        scoreA: null,
+        scoreB: null,
+        winner: null,
+        loser: null
+      });
+    }
+    while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) {
+      st.currentMatchIdx++;
+    }
+  }
+}
+
+function updateChallengeUI() {
+  const st = challengeState;
+  const badge = document.getElementById("challenge-phase-badge");
+  const nameEl = document.getElementById("turn-athlete-name");
+  const infoEl = document.getElementById("turn-athlete-info");
+  const standingsBox = document.getElementById("challenge-standings-box");
+
+  if (st.phase === "qualifying") {
+    const isQualDone = !document.getElementById("btn-generate-finals").classList.contains("hidden");
+    if (isQualDone) {
+      badge.textContent = "QUALIFICHE COMPLETATE";
+      nameEl.textContent = "Classifica Pronta!";
+      infoEl.textContent = "Premi 'GENERA TABELLONE FINALI' qui sotto";
+    } else {
+      const entry = st.entries[st.turnIndex];
+      const climber = entry.members[st.subMemberIdx];
+      badge.textContent = `QUALIFICHE - SALITA ${st.qualRound} DI 2`;
+      nameEl.textContent = climber.name;
+      infoEl.textContent = st.format === "pairs"
+        ? `Coppia: ${entry.name} (${st.subMemberIdx + 1}° frazionista)`
+        : (st.format === "handicap" ? `PB di riferimento: ${entry.pbSum.toFixed(3)}s` : "Salita individuale");
+
+      const sel = document.getElementById("select-athlete");
+      if (sel) {
+        sel.value = climber.id;
+        sel.dispatchEvent(new Event("change"));
+      }
+    }
+
+    const sorted = [...st.entries].sort((a, b) => (a.bestScore ?? 9999) - (b.bestScore ?? 9999));
+    standingsBox.innerHTML = `
+      <table>
+        <thead>
+          <tr><th>#</th><th>Partecipante</th><th>Salita 1</th><th>Salita 2</th><th>Migliore</th></tr>
+        </thead>
+        <tbody>
+          ${sorted.map((e, i) => `
+            <tr>
+              <td>${i + 1}°</td>
+              <td><strong>${e.name}</strong></td>
+              <td>${formatScoreDisplay(e.run1)}</td>
+              <td>${formatScoreDisplay(e.run2)}</td>
+              <td><strong style="color:var(--success)">${formatScoreDisplay(e.bestScore)}</strong></td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    `;
+
+  } else if (st.phase === "finals") {
+    const match = st.matches[st.currentMatchIdx];
+    const activeEntry = st.currentMatchSide === "A" ? match.entryA : match.entryB;
+    const climber = activeEntry.members[st.subMemberIdx];
+
+    badge.textContent = match.roundName;
+    nameEl.textContent = climber.name;
+    infoEl.textContent = `Sfida: ${match.entryA.name} vs ${match.entryB.name}`;
+
+    const sel = document.getElementById("select-athlete");
+    if (sel) {
+      sel.value = climber.id;
+      sel.dispatchEvent(new Event("change"));
+    }
+
+    standingsBox.innerHTML = st.matches.map((m, idx) => `
+      <div class="match-card ${idx === st.currentMatchIdx ? "active-match" : ""}">
+        <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:4px;">${m.roundName}</div>
+        <div class="match-row ${m.winner === m.entryA ? "match-winner" : ""}">
+          <span>${m.entryA.name}</span>
+          <strong>${formatScoreDisplay(m.scoreA)}</strong>
+        </div>
+        <div class="match-row ${m.winner === m.entryB ? "match-winner" : ""}">
+          <span>${m.entryB.name}</span>
+          <strong>${formatScoreDisplay(m.scoreB)}</strong>
+        </div>
+      </div>
+    `).join("");
+
+  } else if (st.phase === "finished") {
+    const podium = [...st.entries].sort((a, b) => a.finalRank - b.finalRank);
+    badge.textContent = "🏆 GARA TERMINATA";
+    nameEl.textContent = `🥇 Vincitore: ${podium[0].name}`;
+    infoEl.textContent = "Salva i punti per aggiornare il Campionato della Palestra";
+
+    standingsBox.innerHTML = podium.map((e, idx) => `
+      <div class="history-item">
+        <span><strong>${idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : (idx + 1) + "°"} ${e.name}</strong></span>
+        <span>Migliore: ${formatScoreDisplay(e.bestScore)}</span>
+      </div>
+    `).join("");
+  }
+}
+
+document.getElementById("btn-save-championship").addEventListener("click", async () => {
+  const podium = [...challengeState.entries].sort((a, b) => a.finalRank - b.finalRank);
+  const pointsTable =;
+
+  for (let i = 0; i < podium.length; i++) {
+    const pts = pointsTable[i] || 5;
+    const isWin = i === 0 ? 1 : 0;
+    const isPodium = i <= 2 ? 1 : 0;
+
+    for (const member of podium[i].members) {
+      const ath = athletesList.find(a => a.id === member.id);
+      if (ath) {
+        ath.champPoints = (ath.champPoints || 0) + pts;
+        ath.champWins = (ath.champWins || 0) + isWin;
+        ath.champPodiums = (ath.champPodiums || 0) + isPodium;
+
+        if (!isDemoMode && db) {
+          await db.collection("athletes").doc(ath.id).update({
+            champPoints: ath.champPoints,
+            champWins: ath.champWins,
+            champPodiums: ath.champPodiums
+          });
+        }
+      }
+    }
+  }
+
+  alert("🏆 Punti salvati nella Classifica Generale del Campionato!");
+  document.getElementById("btn-save-championship").classList.add("hidden");
+  loadChampionshipLeaderboard();
+});
+// === FINE SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
 

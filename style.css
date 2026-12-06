@@ -172,12 +172,54 @@ input:checked + .slider::before { transform: translateX(16px); }
 .tab-content { display: none; padding: 15px; max-width: 650px; margin: 0 auto; }
 .tab-content.active { display: block; }
 
-.mode-switcher { display: flex; gap: 8px; margin-bottom: 15px; }
+.mode-switcher { display: flex; gap: 8px; margin-bottom: 10px; }
 .mode-btn {
   flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--bg-card); color: var(--text-muted); font-weight: 700; cursor: pointer;
 }
 .mode-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+.submode-switcher { display: flex; gap: 8px; margin-bottom: 15px; }
+.submode-btn {
+  flex: 1; padding: 9px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg-dark); color: var(--text-muted); font-size: 0.85rem; font-weight: 700; cursor: pointer;
+}
+.submode-btn.active { background: #334155; color: #f8fafc; border-color: var(--primary); }
+
+.btn-warning { background: var(--warning); color: #052e16; }
+
+.badge-phase {
+  background: rgba(59, 130, 246, 0.25);
+  color: #93c5fd;
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+
+.turn-banner {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(59, 130, 246, 0.2));
+  border: 2px solid var(--success);
+  border-radius: 12px;
+  padding: 12px;
+  text-align: center;
+}
+.turn-banner small { display: block; font-size: 0.75rem; color: #86efac; font-weight: 700; }
+.turn-banner strong { display: block; font-size: 1.35rem; margin: 2px 0; color: white; }
+.turn-banner span { font-size: 0.8rem; color: var(--text-muted); }
+
+.match-card {
+  background: var(--bg-dark);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+}
+.match-card.active-match { border-color: var(--warning); background: rgba(234, 179, 8, 0.1); }
+.match-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+.match-winner { color: var(--success); font-weight: 800; }
 
 .timer-card {
   background: #020617;
@@ -229,6 +271,9 @@ input:checked + .slider::before { transform: translateX(16px); }
 
 .action-buttons { margin-bottom: 15px; }
 /* === FINE SEZIONE 3: CRONOMETRO, SFIDA 1VS1 E STATO PULSANTI === */
+
+
+
 
 /* === INIZIO SEZIONE 4: CARD, TABELLE, STORICO E NAVIGAZIONE === */
 .card {

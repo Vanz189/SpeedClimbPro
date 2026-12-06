@@ -86,6 +86,66 @@
         <button id="mode-react-btn" class="mode-btn">🎯 REATTIVITÀ & GIOCHI</button>
       </div>
 
+      <!-- Selettore Sub-Modalità Speed: Singola vs Sfida Gara -->
+      <div id="speed-submode-bar" class="submode-switcher">
+        <button id="sub-single-btn" class="submode-btn active">⏱️ Salita Singola</button>
+        <button id="sub-challenge-btn" class="submode-btn">🏆 Sfida / Torneo</button>
+      </div>
+
+      <!-- PANNELLO CONFIGURAZIONE E GESTIONE SFIDA / TORNEO -->
+      <div id="challenge-panel" class="card hidden">
+        <!-- Fase 0: Setup Partecipanti e Formato -->
+        <div id="challenge-setup">
+          <div class="card-header">
+            <h3>🏆 Configura Sfida Speed (1 Via)</h3>
+          </div>
+          <div class="form-row" style="margin-bottom:10px;">
+            <select id="challenge-format">
+              <option value="pure">⚡ Individuale Pura (Miglior Tempo)</option>
+              <option value="handicap">🎯 Individuale Mista con Handicap (Scarto dal PB)</option>
+              <option value="pairs">🤝 Sfida a Coppie (Somma Tempi)</option>
+            </select>
+          </div>
+
+          <p class="hint">Seleziona i partecipanti (min. 2):</p>
+          <div id="challenge-athletes-list" class="checkbox-grid" style="margin-bottom:12px;"></div>
+
+          <!-- Box Abbinamento Coppie (visibile solo se formato = pairs) -->
+          <div id="pairs-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
+            <div class="form-row" style="margin-bottom:8px;">
+              <button id="btn-pairs-balanced" class="btn btn-small btn-primary full-width">⚖️ Crea Coppie Bilanciate (PB)</button>
+              <button id="btn-pairs-random" class="btn btn-small btn-secondary full-width">🎲 Sorteggio Casuale</button>
+            </div>
+            <div id="pairs-preview-list" style="font-size:0.85rem;"></div>
+          </div>
+
+          <button id="btn-start-challenge" class="btn btn-success full-width">🚀 AVVIA QUALIFICHE (2 SALITE A TESTA)</button>
+        </div>
+
+        <!-- Fase 1 & 2: Torneo in Corso (Turni + Classifica / Tabellone) -->
+        <div id="challenge-active" class="hidden">
+          <div class="card-header">
+            <span id="challenge-phase-badge" class="badge-phase">QUALIFICHE - TURNO 1/2</span>
+            <button id="btn-abort-challenge" class="btn btn-small btn-danger">✖ Chiudi Gara</button>
+          </div>
+
+          <div id="challenge-turn-banner" class="turn-banner">
+            <small>PROSSIMO A SALIRE:</small>
+            <strong id="turn-athlete-name">--</strong>
+            <span id="turn-athlete-info">--</span>
+          </div>
+
+          <!-- Tabella Classifica Qualifiche / Tabellone Finali -->
+          <div id="challenge-standings-box" class="table-wrapper" style="margin-top:10px;"></div>
+
+          <div id="challenge-actions-row" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-generate-finals" class="btn btn-primary full-width hidden">⚔️ GENERA TABELLONE FINALI</button>
+            <button id="btn-save-championship" class="btn btn-success full-width hidden">🏆 SALVA PUNTI NEL CAMPIONATO PALESTRA</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Opzioni Giochi Reattività -->
       <div id="react-options" class="card hidden">
         <div class="form-row">
           <label>Modalità Gioco:</label>
@@ -107,6 +167,7 @@
         </div>
       </div>
 
+      <!-- Display Cronometro Principale -->
       <div class="timer-card">
         <div id="standard-timer-display">
           <div id="main-clock" class="clock-digits">00.000</div>
@@ -129,9 +190,13 @@
 
       <div class="nodes-grid" id="nodes-status-grid"></div>
 
+      <!-- Pulsanti Avvio, Stop e Penalità Scivolata -->
       <div class="action-buttons">
         <button id="btn-start" class="btn btn-success btn-large">🔊 START (PRONTI - VIA)</button>
-        <button id="btn-stop" class="btn btn-danger btn-large hidden">⏹️ STOP / RESET</button>
+        <div id="running-controls" class="form-row hidden">
+          <button id="btn-stop" class="btn btn-danger btn-large" style="flex:1;">⏹️ STOP</button>
+          <button id="btn-slip-penalty" class="btn btn-warning btn-large" style="flex:1; color:#0f172a;">⚠️ SCIVOLATA (+PEN.)</button>
+        </div>
       </div>
 
       <div class="card">
@@ -171,9 +236,34 @@
 
     <!-- === INIZIO SEZIONE 5: VISTA STORICO & GRAFICI === -->
     <main id="tab-history" class="tab-content">
+      <!-- Classifica Generale Campionato Palestra -->
       <div class="card">
         <div class="card-header">
-          <h3>Analisi Performance</h3>
+          <h3>🏆 Classifica Generale Campionato</h3>
+          <button id="btn-refresh-champ" class="btn btn-small btn-secondary">🔄 Aggiorna</button>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Atleta</th>
+                <th>Vittorie</th>
+                <th>Podi</th>
+                <th>Punti</th>
+              </tr>
+            </thead>
+            <tbody id="championship-body">
+              <tr><td colspan="5" class="empty-msg">Nessuna gara salvata nel campionato.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Analisi Performance Individuale -->
+      <div class="card">
+        <div class="card-header">
+          <h3>Analisi Performance Atleta</h3>
           <button id="btn-export-csv" class="btn btn-small btn-secondary">📥 Esporta CSV</button>
         </div>
         <div class="kpi-grid">
@@ -183,6 +273,7 @@
         </div>
         <canvas id="performance-chart" height="180"></canvas>
       </div>
+
       <div class="card">
         <h3>Storico Prove Salvate</h3>
         <div id="history-list" class="history-list">
@@ -191,6 +282,7 @@
       </div>
     </main>
     <!-- === FINE SEZIONE 5: VISTA STORICO & GRAFICI === -->
+
 
     <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
     <main id="tab-settings" class="tab-content">
