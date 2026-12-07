@@ -63,7 +63,7 @@
         <label class="toggle-switch">
           <input type="checkbox" id="toggle-altimeter" />
           <span class="slider"></span>
-          <span class="toggle-label">BMP390</span>
+          <span class="toggle-label">BMP581</span>
         </label>
       </div>
       <!-- Barra stato recupero cardio Rosso/Verde (non bloccante) -->
@@ -313,6 +313,55 @@
     <!-- === FINE SEZIONE 5: VISTA STORICO & GRAFICI === -->
 
 
+    <!-- === INIZIO SEZIONE 5B: VISTA TELEMETRIA ALTIMETRO BMP581 === -->
+    <main id="tab-telemetry" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h3>📈 Telemetria Salita (BMP581)</h3>
+          <button id="btn-demo-telemetry" class="btn btn-small btn-secondary">🧪 Simula Salita</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box"><span>Vel. Media</span><strong id="tel-avg-speed">-- m/s</strong></div>
+          <div class="kpi-box"><span>Picco Max</span><strong id="tel-max-speed" style="color:var(--success)">-- m/s</strong></div>
+          <div class="kpi-box"><span>Dislivello</span><strong id="tel-total-height">-- m</strong></div>
+        </div>
+
+        <!-- Layout Affiancato: Foto Parete con Linee a Sinistra + Tabella Tratti a Destra -->
+        <div class="telemetry-split-view">
+          <div class="wall-wrapper" id="wall-container">
+            <img src="parete.png" alt="Parete Speed" class="wall-photo" id="wall-photo-img" />
+            <div id="wall-overlays"></div>
+            <div id="wall-replay-cursor" class="replay-cursor hidden">
+              <span id="replay-cursor-label">0.00s</span>
+            </div>
+          </div>
+
+          <div class="telemetry-details">
+            <h4 style="font-size:0.85rem; color:var(--text-muted); margin-bottom:8px;">Analisi Tratti & Velocità</h4>
+            <div id="telemetry-segments-list">
+              <p class="empty-msg" style="font-size:0.8rem;">Completa una salita con BMP581 attivo o premi "Simula Salita".</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cursore Interattivo Replay Salita -->
+        <div id="replay-control-box" class="hidden" style="margin-top:12px; background:var(--bg-dark); padding:10px; border-radius:10px;">
+          <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:4px;">
+            <span>🎬 Replay Posizione Bacino:</span>
+            <strong id="replay-readout">0.000s • 0.00 m • 0.00 m/s</strong>
+          </div>
+          <input type="range" id="telemetry-replay-slider" min="0" max="100" value="0" style="margin-bottom:0;" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Curva Quota (m) & Velocità Verticale (m/s)</h3>
+        <canvas id="telemetry-chart" height="200"></canvas>
+      </div>
+    </main>
+    <!-- === FINE SEZIONE 5B: VISTA TELEMETRIA ALTIMETRO BMP581 === -->
+
     <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
     <main id="tab-settings" class="tab-content">
       <div class="card">
@@ -356,13 +405,18 @@
       </div>
 
       <div class="card">
-        <h3>Mappa Altezza Prese (Per Altimetro BMP390)</h3>
-        <p class="hint">Inserisci le quote delle prese chiave (in metri):</p>
+        <h3>📏 Mappa Altezza Prese (Per Altimetro BMP581)</h3>
+        <p class="hint">Imposta l'altezza totale della parete e le quote dei punti chiave (in metri):</p>
+        <div class="form-row" style="margin-bottom:10px;">
+          <span style="font-size:0.85rem;">Altezza Foto Parete (m):</span>
+          <input type="number" id="wall-total-height-input" value="15.0" step="0.5" min="3" max="30" style="width:80px; text-align:center;" />
+        </div>
         <div id="holds-map-list"></div>
         <div class="form-row" style="margin-top:10px;">
-          <input type="text" id="new-hold-name" placeholder="Nome (es. Presa 5)" />
-          <input type="number" id="new-hold-height" step="0.1" placeholder="Metri (es. 4.5)" />
-          <button id="btn-add-hold" class="btn btn-small btn-primary">+ Aggiungi</button>
+          <input type="text" id="new-hold-name" placeholder="Nome (es. Lancio 3)" style="flex:2;" />
+          <input type="number" id="new-hold-height" step="0.05" placeholder="Metri" style="flex:1;" />
+          <button id="btn-read-live-alt" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
+          <button id="btn-add-hold" class="btn btn-small btn-primary">+</button>
         </div>
       </div>
 
@@ -378,15 +432,15 @@
     </main>
     <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
 
-
     <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-tab="tab-timer">⏱️ Cronometro</button>
+      <button class="nav-btn" data-tab="tab-telemetry">📈 Telemetria</button>
       <button class="nav-btn" data-tab="tab-history">📊 Storico</button>
       <button class="nav-btn" data-tab="tab-settings">⚙️ Hardware</button>
     </nav>
     <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
-  </div>
+
 
    <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->
   <div id="modal-athlete" class="modal hidden">
