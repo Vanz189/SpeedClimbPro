@@ -125,7 +125,40 @@
               <option value="pure">⚡ Individuale Pura (Miglior Tempo)</option>
               <option value="handicap">🎯 Individuale Mista con Handicap (Scarto dal PB)</option>
               <option value="pairs">🤝 Sfida a Coppie (Somma Tempi)</option>
+              <option value="sectors">📊 Gara a 4 Settori Personalizzati (BMP581)</option>
             </select>
+          </div>
+
+          <!-- Box Configurazione 4 Settori Personalizzati -->
+          <div id="sectors-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
+            <div class="form-row" style="margin-bottom:8px;">
+              <span style="font-size:0.8rem; font-weight:700;">Numero Salite a Testa:</span>
+              <select id="sectors-rounds-count" style="width:90px; padding:6px; font-size:0.85rem;">
+                <option value="2" selected>2 Salite</option>
+                <option value="3">3 Salite</option>
+              </select>
+            </div>
+            <p class="hint" style="margin-bottom:6px;">Personalizza nome e quota finale (in metri) di ciascun settore:</p>
+            <div class="form-row" style="margin-bottom:6px;">
+              <input type="text" id="sec-name-1" value="Partenza" style="flex:2; padding:6px; font-size:0.85rem;" />
+              <input type="number" id="sec-meters-1" value="3.5" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
+              <span style="font-size:0.8rem;">m</span>
+            </div>
+            <div class="form-row" style="margin-bottom:6px;">
+              <input type="text" id="sec-name-2" value="Cambio Mano" style="flex:2; padding:6px; font-size:0.85rem;" />
+              <input type="number" id="sec-meters-2" value="7.0" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
+              <span style="font-size:0.8rem;">m</span>
+            </div>
+            <div class="form-row" style="margin-bottom:6px;">
+              <input type="text" id="sec-name-3" value="Lancio Chiave" style="flex:2; padding:6px; font-size:0.85rem;" />
+              <input type="number" id="sec-meters-3" value="11.0" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
+              <span style="font-size:0.8rem;">m</span>
+            </div>
+            <div class="form-row">
+              <input type="text" id="sec-name-4" value="Finale Top" style="flex:2; padding:6px; font-size:0.85rem;" />
+              <input type="number" id="sec-meters-4" value="15.0" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
+              <span style="font-size:0.8rem;">m</span>
+            </div>
           </div>
 
           <!-- Opzione Regola Ufficiale False Partenze nel Torneo -->
@@ -148,24 +181,30 @@
             <div id="pairs-preview-list" style="font-size:0.85rem;"></div>
           </div>
 
-          <button id="btn-start-challenge" class="btn btn-success full-width">🚀 AVVIA QUALIFICHE (2 SALITE A TESTA)</button>
+          <button id="btn-start-challenge" class="btn btn-success full-width">🚀 AVVIA GARA / QUALIFICHE</button>
         </div>
-
         <div id="challenge-active" class="hidden">
           <div class="card-header">
             <span id="challenge-phase-badge" class="badge-phase">QUALIFICHE - TURNO 1/2</span>
-            <button id="btn-abort-challenge" class="btn btn-small btn-danger">✖ Chiudi Gara</button>
+            <div style="display:flex; gap:6px;">
+              <button id="btn-announce-turn" class="btn btn-small btn-secondary" title="Ripeti chiamata vocale">🔊</button>
+              <button id="btn-abort-challenge" class="btn btn-small btn-danger">✖ Chiudi</button>
+            </div>
           </div>
 
           <div id="challenge-turn-banner" class="turn-banner">
             <small>PROSSIMO A SALIRE:</small>
             <strong id="turn-athlete-name">--</strong>
             <span id="turn-athlete-info">--</span>
+            <div style="margin-top:8px;">
+              <button id="btn-play-jolly" class="btn btn-small btn-warning hidden" style="color:#0f172a;">🃏 GIOCA JOLLY (PUNTI x2)</button>
+            </div>
           </div>
 
           <div id="challenge-standings-box" class="table-wrapper" style="margin-top:10px;"></div>
 
           <div id="challenge-actions-row" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-sim-sector-run" class="btn btn-secondary full-width hidden">🧪 Simula Salita Settori (Test senza BMP581)</button>
             <button id="btn-generate-finals" class="btn btn-primary full-width hidden">⚔️ GENERA TABELLONE FINALI</button>
             <button id="btn-save-championship" class="btn btn-success full-width hidden">🏆 SALVA PUNTI NEL CAMPIONATO PALESTRA</button>
           </div>
@@ -260,6 +299,7 @@
       </div>
     </main>
     <!-- === FINE SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
+
 
 
 
@@ -376,6 +416,17 @@
       </div>
 
       <div class="card">
+        <div class="card-header" style="margin-bottom:4px;">
+          <h3>🔊 Annuncio Vocale Atleta in Pedana</h3>
+          <label class="toggle-switch">
+            <input type="checkbox" id="toggle-voice-call" />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <p class="hint" style="margin-bottom:0;">Legge ad alta voce il nome del prossimo atleta durante le gare e i tornei.</p>
+      </div>
+
+      <div class="card">
         <h3>⚠️ Penalità Scivolata / Caduta</h3>
         <p class="hint">Tempo fisso assegnato quando premi "Scivolata (+Pen.)" durante una prova:</p>
         <div class="form-row">
@@ -431,6 +482,7 @@
       </div>
     </main>
     <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
+
 
     <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
     <nav class="bottom-nav">

@@ -451,7 +451,7 @@ let expectedGoTimeMs = 0;
 
 document.getElementById("btn-start").addEventListener("click", async () => {
   if (currentMode === "speed" && speedSubMode === "challenge" && !challengeState.active) {
-    return alert("Configura i partecipanti e premi 'AVVIA QUALIFICHE' nel pannello Sfida!");
+    return alert("Configura i partecipanti e premi 'AVVIA GARA / QUALIFICHE' nel pannello Sfida!");
   }
 
   const usePlates = (currentMode === "speed" && platesEnabled);
@@ -473,7 +473,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   renderSplitsTable();
   resetNodesVisual();
 
-  // 1. TEST AUTOMATICO PULSANTI LASER (solo se ci sono pulsanti attivi)
+  // 1. TEST AUTOMATICO PULSANTI LASER (solo se connesso via BLE e con pulsanti attivi)
   if (espRxChar && activeNodes.length > 0) {
     document.getElementById("pb-diff").textContent = "Verifica pulsanti...";
     respondedPongNodes.clear();
@@ -545,7 +545,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return;
   }
 
-  // 3. RAMO SOLO PULSANTI LASER
+  // 3. RAMO SOLO PULSANTI / USO MANUALE (Senza piastre a parete)
   await runOfficialIfscStartSequence(false);
 });
 
@@ -621,7 +621,6 @@ function handleFalseStartFromPlate(reactSec) {
   }];
   renderSplitsTable();
 
-  // Se siamo in un Torneo e la Regola Ufficiale IFSC è attiva, applica penalità/squalifica
   if (currentMode === "speed" && speedSubMode === "challenge" && challengeState.active) {
     const strictFs = document.getElementById("toggle-strict-fs") && document.getElementById("toggle-strict-fs").checked;
     if (strictFs) {
@@ -698,13 +697,41 @@ function handlePlateTopHit(exactTotalSec) {
 }
 
 document.getElementById("btn-stop").addEventListener("click", () => {
+  const wasRunning = isRunning;
   officialBeepAbort = true;
   expectedGoTimeMs = 0;
   isWaitingFlyingStart = false;
   isCountingDownDelay = false;
   clearInterval(delayCountdownTimer);
   sendEspCommand("DISARM_PLATES");
-  stopSession(false, false);
+
+  // Se le piastre parete sono disattivate e il cronometro stava girando in Speed,
+  // ferma subito il tempo e chiede se considerare la salita Valida o Annullata
+  if (wasRunning && currentMode === "speed" && !platesEnabled) {
+    isRunning = false;
+    clearInterval(timerInterval);
+    const manualTime = (performance.now() - startTime) / 1000;
+    document.getElementById("main-clock").textContent = manualTime.toFixed(3);
+
+    const isValid = confirm(`⏱️ Tempo fermato a ${manualTime.toFixed(3)}s.\n\nPremi OK per registrare come SALITA VALIDA.\nPremi ANNULLA per scartare la prova.`);
+    if (isValid) {
+      const prevTime = splits.length > 0 ? splits[splits.length - 1].timeSec : 0;
+      splits.push({
+        index: splits.length + 1,
+        label: "⏱️ Stop Manuale (Top)",
+        timeSec: manualTime,
+        deltaSec: Math.max(0, manualTime - prevTime),
+        bpm: liveBpm
+      });
+      renderSplitsTable();
+      stopSession(true, false);
+    } else {
+      document.getElementById("pb-diff").textContent = "Prova annullata";
+      stopSession(false, false);
+    }
+  } else {
+    stopSession(false, false);
+  }
 });
 
 document.getElementById("btn-slip-penalty").addEventListener("click", () => {
@@ -779,6 +806,7 @@ function checkAltimeterHolds(alt) {
   });
 }
 // === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
+
 
 
 
@@ -1448,10 +1476,15 @@ if ("serviceWorker" in navigator) {
 // === INIZIO SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
 let challengeState = {
   active: false,
-  format: "pure", // "pure" | "handicap" | "pairs"
+  format: "pure", // "pure" | "handicap" | "pairs" | "sectors"
   phase: "setup", // "qualifying" | "finals" | "finished"
-  qualRound: 1,   // 1 o 2
-  entries: [],    // { id, name, members, pbSum, run1, run2, bestScore, finalRank }
+  qualRound: 1,
+  maxQualRounds: 2,
+  sectorsConfig: [], // [{ name, startH, endH }, ...]
+  pendingSectorRun: null, // { climber, rawTime, isSlip }
+  jollyActiveThisTurn: false,
+  lastAnnouncedKey: "",
+  entries: [],
   turnIndex: 0,
   subMemberIdx: 0,
   pendingMember1Time: 0,
@@ -1462,7 +1495,6 @@ let challengeState = {
 
 let builtPairs = [];
 
-// Salva automaticamente ogni singola salita del torneo nello storico individuale dell'atleta
 async function autoSaveIndividualTournamentRun(climber, rawTime, outcomeLabel, phaseNote) {
   if (!climber) return;
   const runData = {
@@ -1514,9 +1546,10 @@ function renderChallengeAthletesSelector() {
 }
 
 document.getElementById("challenge-format").addEventListener("change", (e) => {
-  const isPairs = e.target.value === "pairs";
-  document.getElementById("pairs-builder-box").classList.toggle("hidden", !isPairs);
-  if (isPairs) buildPairs("balanced");
+  const val = e.target.value;
+  document.getElementById("pairs-builder-box").classList.toggle("hidden", val !== "pairs");
+  document.getElementById("sectors-builder-box").classList.toggle("hidden", val !== "sectors");
+  if (val === "pairs") buildPairs("balanced");
 });
 
 window.onChallengeSelectionChange = () => {
@@ -1572,12 +1605,67 @@ function renderPairsPreview() {
     </div>
   `).join("") + (selected.length % 2 !== 0 ? `<small style="color:var(--danger)">⚠️ Numero dispari: 1 atleta resta escluso.</small>` : "");
 }
+
+document.getElementById("btn-play-jolly").addEventListener("click", () => {
+  const st = challengeState;
+  if (!st.active || st.format !== "sectors") return;
+  const entry = st.entries[st.turnIndex];
+  if (!entry || entry.jollyUsed) return;
+
+  st.jollyActiveThisTurn = !st.jollyActiveThisTurn;
+  const btn = document.getElementById("btn-play-jolly");
+  if (st.jollyActiveThisTurn) {
+    btn.textContent = "🃏 JOLLY ATTIVO SU QUESTA SALITA! (Annulla)";
+    btn.style.background = "#22c55e";
+    speakItalian("Jolly attivato!");
+  } else {
+    btn.textContent = "🃏 GIOCA JOLLY (PUNTI x2)";
+    btn.style.background = "";
+  }
+});
+
+document.getElementById("btn-announce-turn").addEventListener("click", () => {
+  const name = document.getElementById("turn-athlete-name").textContent;
+  if (name && name !== "--") speakItalian(`In pedana: ${name}`, true);
+});
 document.getElementById("btn-start-challenge").addEventListener("click", () => {
   const format = document.getElementById("challenge-format").value;
   const selected = getSelectedChallengeAthletes();
 
   let entries = [];
-  if (format === "pairs") {
+  let maxQualRounds = 2;
+  let sectorsConfig = [];
+
+  if (format === "sectors") {
+    if (selected.length < 2) return alert("Seleziona almeno 2 atleti per la Gara a 4 Settori!");
+    maxQualRounds = parseInt(document.getElementById("sectors-rounds-count").value) || 2;
+
+    const m1 = parseFloat(document.getElementById("sec-meters-1").value) || 3.5;
+    const m2 = parseFloat(document.getElementById("sec-meters-2").value) || 7.0;
+    const m3 = parseFloat(document.getElementById("sec-meters-3").value) || 11.0;
+    const m4 = parseFloat(document.getElementById("sec-meters-4").value) || 15.0;
+
+    sectorsConfig = [
+      { name: document.getElementById("sec-name-1").value.trim() || "Settore 1", startH: 0.0, endH: m1 },
+      { name: document.getElementById("sec-name-2").value.trim() || "Settore 2", startH: m1, endH: m2 },
+      { name: document.getElementById("sec-name-3").value.trim() || "Settore 3", startH: m2, endH: m3 },
+      { name: document.getElementById("sec-name-4").value.trim() || "Settore 4", startH: m3, endH: m4 }
+    ];
+
+    entries = selected.map(a => ({
+      id: a.id,
+      name: a.name,
+      members: [a],
+      pbSum: a.pb || 15.0,
+      run1: null,
+      run2: null,
+      bestScore: null,
+      bestSectors: [null, null, null, null],
+      sectorPoints: 0,
+      jollyUsed: false,
+      finalRank: 99
+    }));
+  } else if (format === "pairs") {
     if (builtPairs.length < 2) return alert("Seleziona almeno 4 atleti per formare almeno 2 coppie!");
     entries = builtPairs.map((pair, idx) => ({
       id: `pair_${idx}`,
@@ -1608,6 +1696,11 @@ document.getElementById("btn-start-challenge").addEventListener("click", () => {
     format,
     phase: "qualifying",
     qualRound: 1,
+    maxQualRounds,
+    sectorsConfig,
+    pendingSectorRun: null,
+    jollyActiveThisTurn: false,
+    lastAnnouncedKey: "",
     entries,
     turnIndex: 0,
     subMemberIdx: 0,
@@ -1621,6 +1714,7 @@ document.getElementById("btn-start-challenge").addEventListener("click", () => {
   document.getElementById("challenge-active").classList.remove("hidden");
   document.getElementById("btn-generate-finals").classList.add("hidden");
   document.getElementById("btn-save-championship").classList.add("hidden");
+  document.getElementById("btn-sim-sector-run").classList.toggle("hidden", format !== "sectors");
   updateChallengeUI();
 });
 
@@ -1647,6 +1741,82 @@ function formatScoreDisplay(val) {
   return val.toFixed(3) + "s";
 }
 
+// Pulsante Simulazione Salita Settori (per testare senza BMP581 fisico)
+document.getElementById("btn-sim-sector-run").addEventListener("click", () => {
+  const st = challengeState;
+  if (!st.active || st.format !== "sectors" || st.phase !== "qualifying") return;
+  const simTotal = parseFloat((6.5 + Math.random() * 2.5).toFixed(3));
+  const maxH = st.sectorsConfig[3].endH;
+  const fakeSamples = [];
+  for (let t = 0; t <= simTotal; t += 0.05) {
+    const h = Math.pow(t / simTotal, 1.05) * maxH;
+    fakeSamples.push({ t, h, v: 0 });
+  }
+  recordChallengeRunResult(simTotal, false, false);
+  processSectorRunFromTelemetry(fakeSamples);
+});
+
+// Elabora i campioni scaricati dal BMP581 per calcolare i tempi sui 4 settori
+function processSectorRunFromTelemetry(samples) {
+  const st = challengeState;
+  if (!st.active || st.format !== "sectors" || !st.pendingSectorRun) return;
+
+  const { entry, rawTime, isSlip, usedJolly } = st.pendingSectorRun;
+  st.pendingSectorRun = null;
+
+  let prevT = 0;
+  const currentRunSectors = [];
+
+  for (let i = 0; i < 4; i++) {
+    const secCfg = st.sectorsConfig[i];
+    let tCross = (i === 3) ? rawTime : interpolateTimeAtHeight(secCfg.endH);
+    if (tCross === null || tCross < prevT) {
+      tCross = prevT + (rawTime / 4);
+    }
+    const splitSec = isSlip ? 99.0 : parseFloat((tCross - prevT).toFixed(3));
+    currentRunSectors.push(splitSec);
+
+    if (entry.bestSectors[i] === null || splitSec < entry.bestSectors[i]) {
+      entry.bestSectors[i] = splitSec;
+    }
+    prevT = tCross;
+  }
+
+  recalculateAllSectorPoints(entry, usedJolly);
+  updateChallengeUI();
+}
+
+function recalculateAllSectorPoints(lastEntry, usedJolly) {
+  const st = challengeState;
+  const n = st.entries.length;
+  st.entries.forEach(e => e.sectorPoints = 0);
+
+  // Assegna punti su ciascuno dei 4 settori
+  for (let s = 0; s < 4; s++) {
+    const valid = st.entries.filter(e => e.bestSectors[s] !== null && e.bestSectors[s] < 90);
+    valid.sort((a, b) => a.bestSectors[s] - b.bestSectors[s]);
+    valid.forEach((e, rank) => {
+      e.sectorPoints += Math.max(1, n - rank);
+    });
+  }
+
+  // Bonus Via Intera (Start -> Top)
+  const validTotal = st.entries.filter(e => e.bestScore !== null && e.bestScore < 90);
+  validTotal.sort((a, b) => a.bestScore - b.bestScore);
+  validTotal.forEach((e, rank) => {
+    const bonus = rank === 0 ? 4 : (rank === 1 ? 2 : (rank === 2 ? 1 : 0));
+    e.sectorPoints += bonus;
+  });
+
+  // Raddoppia punti guadagnati se ha giocato il Jolly!
+  if (usedJolly && lastEntry) {
+    lastEntry.sectorPoints += 4;
+  }
+
+  // Ordina classifica generale per punti settore decrescenti
+  st.entries.sort((a, b) => b.sectorPoints - a.sectorPoints || (a.bestScore || 999) - (b.bestScore || 999));
+  st.entries.forEach((e, i) => e.finalRank = i + 1);
+}
 function handleChallengeFalseStart(reactSec) {
   const st = challengeState;
   const customPen = parseFloat(document.getElementById("slip-penalty-sec").value) || 25.0;
@@ -1654,8 +1824,8 @@ function handleChallengeFalseStart(reactSec) {
   if (st.phase === "qualifying") {
     const entry = st.entries[st.turnIndex];
     const climber = entry.members[st.subMemberIdx];
-    autoSaveIndividualTournamentRun(climber, customPen, "Falsa Partenza", `Torneo - Qualifica ${st.qualRound} (FS ${reactSec.toFixed(3)}s)`);
-    alert(`⚖️ Regola IFSC: Falsa partenza in Qualifica per ${climber.name}! Tentativo annullato (${customPen.toFixed(1)}s).`);
+    autoSaveIndividualTournamentRun(climber, customPen, "Falsa Partenza", `Torneo - Round ${st.qualRound} (FS ${reactSec.toFixed(3)}s)`);
+    alert(`⚖️ Regola IFSC: Falsa partenza per ${climber.name}! Tentativo annullato (${customPen.toFixed(1)}s).`);
     recordChallengeRunResult(customPen, true, true);
   } else if (st.phase === "finals") {
     const match = st.matches[st.currentMatchIdx];
@@ -1689,7 +1859,7 @@ function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
     const climber = entry.members[st.subMemberIdx];
 
     if (!skipAutoSave) {
-      autoSaveIndividualTournamentRun(climber, rawTime, isSlip ? "Scivolata" : "Valida", `Torneo - Qualifica ${st.qualRound}`);
+      autoSaveIndividualTournamentRun(climber, rawTime, isSlip ? "Scivolata" : "Valida", `Torneo - Round ${st.qualRound}`);
     }
 
     if (st.format === "pairs" && st.subMemberIdx === 0) {
@@ -1709,18 +1879,36 @@ function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
       entry.bestScore = score;
     } else {
       entry.run2 = score;
-      entry.bestScore = Math.min(entry.run1, score);
+      entry.bestScore = Math.min(entry.bestScore ?? 9999, score);
+    }
+
+    if (st.format === "sectors") {
+      const usedJolly = st.jollyActiveThisTurn && !entry.jollyUsed && !isSlip;
+      if (st.jollyActiveThisTurn) {
+        entry.jollyUsed = true;
+        st.jollyActiveThisTurn = false;
+      }
+      st.pendingSectorRun = { entry, rawTime: totalEntryTime, isSlip, usedJolly };
+      if (isSlip) {
+        processSectorRunFromTelemetry([]);
+      }
     }
 
     st.turnIndex++;
     if (st.turnIndex >= st.entries.length) {
-      if (st.qualRound === 1) {
-        st.qualRound = 2;
+      if (st.qualRound < st.maxQualRounds) {
+        st.qualRound++;
         st.turnIndex = 0;
       } else {
-        st.entries.sort((a, b) => a.bestScore - b.bestScore);
-        st.entries.forEach((e, i) => e.finalRank = i + 1);
-        document.getElementById("btn-generate-finals").classList.remove("hidden");
+        if (st.format === "sectors") {
+          st.phase = "finished";
+          document.getElementById("btn-sim-sector-run").classList.add("hidden");
+          document.getElementById("btn-save-championship").classList.remove("hidden");
+        } else {
+          st.entries.sort((a, b) => a.bestScore - b.bestScore);
+          st.entries.forEach((e, i) => e.finalRank = i + 1);
+          document.getElementById("btn-generate-finals").classList.remove("hidden");
+        }
       }
     }
     updateChallengeUI();
@@ -1763,6 +1951,7 @@ function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
     updateChallengeUI();
   }
 }
+
 document.getElementById("btn-generate-finals").addEventListener("click", () => {
   const st = challengeState;
   st.entries.sort((a, b) => a.bestScore - b.bestScore);
@@ -1871,13 +2060,17 @@ function advanceFinalsBracket() {
     }
   }
 }
-
 function updateChallengeUI() {
   const st = challengeState;
   const badge = document.getElementById("challenge-phase-badge");
   const nameEl = document.getElementById("turn-athlete-name");
   const infoEl = document.getElementById("turn-athlete-info");
   const standingsBox = document.getElementById("challenge-standings-box");
+  const jollyBtn = document.getElementById("btn-play-jolly");
+
+  jollyBtn.classList.add("hidden");
+  jollyBtn.textContent = "🃏 GIOCA JOLLY (PUNTI x2)";
+  jollyBtn.style.background = "";
 
   if (st.phase === "qualifying") {
     const isQualDone = !document.getElementById("btn-generate-finals").classList.contains("hidden");
@@ -1888,38 +2081,82 @@ function updateChallengeUI() {
     } else {
       const entry = st.entries[st.turnIndex];
       const climber = entry.members[st.subMemberIdx];
-      badge.textContent = `QUALIFICHE - SALITA ${st.qualRound} DI 2`;
+      badge.textContent = st.format === "sectors"
+        ? `4 SETTORI - SALITA ${st.qualRound} DI ${st.maxQualRounds}`
+        : `QUALIFICHE - SALITA ${st.qualRound} DI ${st.maxQualRounds}`;
       nameEl.textContent = climber.name;
       infoEl.textContent = st.format === "pairs"
         ? `Coppia: ${entry.name} (${st.subMemberIdx + 1}° frazionista)`
-        : (st.format === "handicap" ? `PB di riferimento: ${entry.pbSum.toFixed(3)}s` : "Salita individuale");
+        : (st.format === "handicap" ? `PB di riferimento: ${entry.pbSum.toFixed(3)}s` : (st.format === "sectors" ? `Punti attuali: ${entry.sectorPoints || 0} pt` : "Salita individuale"));
+
+      if (st.format === "sectors" && !entry.jollyUsed) {
+        jollyBtn.classList.remove("hidden");
+      }
 
       const sel = document.getElementById("select-athlete");
       if (sel) {
         sel.value = climber.id;
         sel.dispatchEvent(new Event("change"));
       }
+
+      const turnKey = `Q_${st.qualRound}_${st.turnIndex}_${st.subMemberIdx}`;
+      if (st.lastAnnouncedKey !== turnKey) {
+        st.lastAnnouncedKey = turnKey;
+        speakItalian(`In pedana: ${climber.name}`);
+      }
     }
 
-    const sorted = [...st.entries].sort((a, b) => (a.bestScore ?? 9999) - (b.bestScore ?? 9999));
-    standingsBox.innerHTML = `
-      <table>
-        <thead>
-          <tr><th>#</th><th>Partecipante</th><th>Salita 1</th><th>Salita 2</th><th>Migliore</th></tr>
-        </thead>
-        <tbody>
-          ${sorted.map((e, i) => `
+    if (st.format === "sectors") {
+      const sorted = [...st.entries].sort((a, b) => (b.sectorPoints || 0) - (a.sectorPoints || 0) || (a.bestScore ?? 9999) - (b.bestScore ?? 9999));
+      standingsBox.innerHTML = `
+        <table>
+          <thead>
             <tr>
-              <td>${i + 1}°</td>
-              <td><strong>${e.name}</strong></td>
-              <td>${formatScoreDisplay(e.run1)}</td>
-              <td>${formatScoreDisplay(e.run2)}</td>
-              <td><strong style="color:var(--success)">${formatScoreDisplay(e.bestScore)}</strong></td>
+              <th>#</th>
+              <th>Atleta</th>
+              <th>${st.sectorsConfig[0].name}</th>
+              <th>${st.sectorsConfig[1].name}</th>
+              <th>${st.sectorsConfig[2].name}</th>
+              <th>${st.sectorsConfig[3].name}</th>
+              <th>Pt</th>
             </tr>
-          `).join("")}
-        </tbody>
-      </table>
-    `;
+          </thead>
+          <tbody>
+            ${sorted.map((e, i) => `
+              <tr>
+                <td>${i + 1}°</td>
+                <td><strong>${e.name.split(" ")[0]}</strong>${e.jollyUsed ? "🃏" : ""}</td>
+                <td>${e.bestSectors[0] !== null ? e.bestSectors[0].toFixed(2) + "s" : "--"}</td>
+                <td>${e.bestSectors[1] !== null ? e.bestSectors[1].toFixed(2) + "s" : "--"}</td>
+                <td>${e.bestSectors[2] !== null ? e.bestSectors[2].toFixed(2) + "s" : "--"}</td>
+                <td>${e.bestSectors[3] !== null ? e.bestSectors[3].toFixed(2) + "s" : "--"}</td>
+                <td><strong style="color:var(--success)">${e.sectorPoints || 0}</strong></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    } else {
+      const sorted = [...st.entries].sort((a, b) => (a.bestScore ?? 9999) - (b.bestScore ?? 9999));
+      standingsBox.innerHTML = `
+        <table>
+          <thead>
+            <tr><th>#</th><th>Partecipante</th><th>Salita 1</th><th>Salita 2</th><th>Migliore</th></tr>
+          </thead>
+          <tbody>
+            ${sorted.map((e, i) => `
+              <tr>
+                <td>${i + 1}°</td>
+                <td><strong>${e.name}</strong></td>
+                <td>${formatScoreDisplay(e.run1)}</td>
+                <td>${formatScoreDisplay(e.run2)}</td>
+                <td><strong style="color:var(--success)">${formatScoreDisplay(e.bestScore)}</strong></td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      `;
+    }
 
   } else if (st.phase === "finals") {
     const match = st.matches[st.currentMatchIdx];
@@ -1934,6 +2171,12 @@ function updateChallengeUI() {
     if (sel) {
       sel.value = climber.id;
       sel.dispatchEvent(new Event("change"));
+    }
+
+    const turnKey = `F_${match.roundName}_${st.currentMatchIdx}_${st.currentMatchSide}_${st.subMemberIdx}`;
+    if (st.lastAnnouncedKey !== turnKey) {
+      st.lastAnnouncedKey = turnKey;
+      speakItalian(`In pedana: ${climber.name}`);
     }
 
     standingsBox.innerHTML = st.matches.map((m, idx) => `
@@ -1951,15 +2194,24 @@ function updateChallengeUI() {
     `).join("");
 
   } else if (st.phase === "finished") {
-    const podium = [...st.entries].sort((a, b) => a.finalRank - b.finalRank);
+    const podium = st.format === "sectors"
+      ? [...st.entries].sort((a, b) => (b.sectorPoints || 0) - (a.sectorPoints || 0) || (a.bestScore ?? 9999) - (b.bestScore ?? 9999))
+      : [...st.entries].sort((a, b) => a.finalRank - b.finalRank);
+
+    podium.forEach((e, i) => e.finalRank = i + 1);
     badge.textContent = "🏆 GARA TERMINATA";
     nameEl.textContent = `🥇 Vincitore: ${podium[0].name}`;
     infoEl.textContent = "Salva i punti per aggiornare il Campionato della Palestra";
 
+    if (st.lastAnnouncedKey !== "FINISHED") {
+      st.lastAnnouncedKey = "FINISHED";
+      speakItalian(`Gara terminata! Vince ${podium[0].name}`);
+    }
+
     standingsBox.innerHTML = podium.map((e, idx) => `
       <div class="history-item">
         <span><strong>${idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : (idx + 1) + "°"} ${e.name}</strong></span>
-        <span>Migliore: ${formatScoreDisplay(e.bestScore)}</span>
+        <span>${st.format === "sectors" ? `Punti: ${e.sectorPoints} pt (Top: ${formatScoreDisplay(e.bestScore)})` : `Migliore: ${formatScoreDisplay(e.bestScore)}`}</span>
       </div>
     `).join("");
   }
@@ -1997,6 +2249,7 @@ document.getElementById("btn-save-championship").addEventListener("click", async
   loadChampionshipLeaderboard();
 });
 // === FINE SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
+
 
 
 // === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & FOTO PARETE ===
