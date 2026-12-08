@@ -789,7 +789,9 @@ document.getElementById("btn-stop").addEventListener("click", () => {
   sendEspCommand("DISARM_PLATES");
 
   if (wasRunning && currentMode === "speed" && speedSubMode === "sector_rep") {
-    document.getElementById("pb-diff").textContent = "Tentativo fermato (in attesa dati BMP581)";
+    document.getElementById("pb-diff").textContent = altimeterEnabled
+      ? "Tentativo fermato (in attesa dati BMP581)"
+      : "Tentativo Ripetizione Settore fermato";
     stopSession(false, false);
     return;
   }
@@ -857,6 +859,57 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     setNodeVisual(nodeId, "hit");
     sendEspCommand(`LED:${nodeId}:O`);
 
+    // MODALITÀ RIPETIZIONE SETTORE CON 2 PULSANTI LASER (QUANDO BMP581 È DISATTIVATO)
+    if (speedSubMode === "sector_rep" && !altimeterEnabled && activeNodes.length >= 2) {
+      if (splits.length === 0) {
+        splits.push({
+          index: 1,
+          label: `🟡 Riga 1 (Pulsante P${nodeId})`,
+          timeSec: nowSec,
+          deltaSec: 0,
+          bpm: liveBpm
+        });
+        renderSplitsTable();
+        document.getElementById("pb-diff").innerHTML = `<span style="color:#facc15">⏱️ Riga 1 toccata (P${nodeId}): vai alla Riga 2!</span>`;
+      } else if (splits.length === 1) {
+        const tStart = splits[0].timeSec;
+        const sectorDuration = parseFloat(Math.max(0.001, nowSec - tStart).toFixed(3));
+        splits.push({
+          index: 2,
+          label: `🟢 Riga 2 (Pulsante P${nodeId})`,
+          timeSec: nowSec,
+          deltaSec: sectorDuration,
+          bpm: liveBpm
+        });
+        renderSplitsTable();
+
+        const distM = Math.max(0.1, activeSectorEndM - activeSectorStartM);
+        const avgSpeedMs = distM / sectorDuration;
+
+        document.getElementById("main-clock").textContent = sectorDuration.toFixed(3);
+        document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎯 Tratto P${nodeId}: ${sectorDuration.toFixed(3)}s (${avgSpeedMs.toFixed(2)} m/s)</span>`;
+
+        if (typeof sectorRepHistory !== "undefined" && typeof renderSectorRepsTable === "function") {
+          sectorRepHistory.push({
+            timeSec: sectorDuration,
+            speedMs: avgSpeedMs,
+            distM
+          });
+          renderSectorRepsTable();
+        }
+
+        // Chiude il tentativo senza aprire il pannello di salvataggio salita intera
+        isRunning = false;
+        clearInterval(timerInterval);
+        sendEspCommand("ALL_OFF");
+        document.getElementById("btn-start").classList.remove("hidden");
+        document.getElementById("running-controls").classList.add("hidden");
+        playBeep(980, 0.35);
+      }
+      return;
+    }
+
+    // MODALITÀ SALITA INTERA STANDARD
     const prevTime = splits.length > 0 ? splits[splits.length - 1].timeSec : 0;
     splits.push({
       index: splits.length + 1,
