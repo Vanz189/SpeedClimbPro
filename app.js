@@ -104,7 +104,7 @@ let vsNodeBlue = null, vsNodeYellow = null;
 // === FINE SEZIONE 3: STATO GLOBALE APPLICAZIONE ===
 
 
-// === INIZIO SEZIONE 4: AUDIO SYNTH (BEEP PARTENZA E FEEDBACK) ===
+// === INIZIO SEZIONE 4: AUDIO SYNTH E ANNUNCIO VOCALE ===
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function playBeep(freq = 880, duration = 0.15, type = "sine") {
   if (audioCtx.state === "suspended") audioCtx.resume();
@@ -119,7 +119,54 @@ function playBeep(freq = 880, duration = 0.15, type = "sine") {
   osc.start();
   osc.stop(audioCtx.currentTime + duration);
 }
-// === FINE SEZIONE 4: AUDIO SYNTH (BEEP PARTENZA E FEEDBACK) ===
+
+let cachedItalianVoice = null;
+function loadItalianVoice() {
+  if (!("speechSynthesis" in window)) return;
+  const voices = window.speechSynthesis.getVoices();
+  cachedItalianVoice = voices.find(v => v.lang && v.lang.toLowerCase().includes("it")) || null;
+}
+if ("speechSynthesis" in window) {
+  loadItalianVoice();
+  window.speechSynthesis.onvoiceschanged = loadItalianVoice;
+}
+
+function speakItalian(text, force = false) {
+  const toggleEl = document.getElementById("toggle-voice-call");
+  const isEnabled = toggleEl ? toggleEl.checked : false;
+  if (!force && !isEnabled) return;
+  if (!("speechSynthesis" in window)) return;
+
+  if (!cachedItalianVoice) loadItalianVoice();
+
+  if (window.speechSynthesis.speaking) {
+    window.speechSynthesis.cancel();
+  }
+
+  setTimeout(() => {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "it-IT";
+    if (cachedItalianVoice) utter.voice = cachedItalianVoice;
+    utter.volume = 1.0;
+    utter.rate = 1.0;
+    utter.pitch = 1.0;
+    window.speechSynthesis.speak(utter);
+  }, 60);
+}
+
+const voiceToggleEl = document.getElementById("toggle-voice-call");
+if (voiceToggleEl) {
+  voiceToggleEl.addEventListener("change", (e) => {
+    if (e.target.checked) {
+      speakItalian("Annuncio vocale attivo", true);
+    } else if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  });
+}
+// === FINE SEZIONE 4: AUDIO SYNTH E ANNUNCIO VOCALE ===
+
+
 
 // === INIZIO SEZIONE 5: LOGIN E NAVIGAZIONE ===
 let speedSubMode = "single"; // "single" | "challenge"
@@ -164,6 +211,7 @@ function enterApp() {
   renderNodesGrid();
   renderSettingsNodes();
   renderHoldsMap();
+  renderRaceSectors();
   loadAthletes();
 }
 
@@ -253,7 +301,6 @@ document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
   sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
 });
 // === FINE SEZIONE 5: LOGIN E NAVIGAZIONE ===
-
 
 
 
@@ -1046,6 +1093,57 @@ function startHeartRateRecovery(peakBpm) {
 
 
 // === INIZIO SEZIONE 9: AGGIORNAMENTO UI E IMPOSTAZIONI HARDWARE ===
+let raceSectorsMap = JSON.parse(localStorage.getItem("mst_race_sectors") || "null") || [
+  { name: "Partenza", height: 3.5 },
+  { name: "Cambio Mano", height: 7.0 },
+  { name: "Lancio Chiave", height: 11.0 },
+  { name: "Finale Top", height: 15.0 }
+];
+
+function saveRaceSectorsToStorage() {
+  localStorage.setItem("mst_race_sectors", JSON.stringify(raceSectorsMap));
+  if (typeof renderSectorsSetupPreview === "function") renderSectorsSetupPreview();
+}
+
+function renderRaceSectors() {
+  const list = document.getElementById("race-sectors-list");
+  if (!list) return;
+  if (raceSectorsMap.length === 0) {
+    list.innerHTML = `<p class="empty-msg">Nessun settore configurato. Aggiungine almeno 1.</p>`;
+    return;
+  }
+  list.innerHTML = raceSectorsMap.map((s, i) => `
+    <div class="history-item">
+      <span><strong>S${i + 1} - ${s.name}</strong>: fino a ${s.height.toFixed(2)} m</span>
+      <button class="btn btn-small btn-danger" onclick="removeRaceSector(${i})">X</button>
+    </div>
+  `).join("");
+  if (typeof renderSectorsSetupPreview === "function") renderSectorsSetupPreview();
+}
+
+document.getElementById("btn-read-live-sector").addEventListener("click", () => {
+  if (!altimeterEnabled) return alert("Attiva prima l'interruttore BMP581 nella barra in alto!");
+  document.getElementById("new-sector-height").value = currentAltitude.toFixed(2);
+});
+
+document.getElementById("btn-add-sector").addEventListener("click", () => {
+  const name = document.getElementById("new-sector-name").value.trim();
+  const height = parseFloat(document.getElementById("new-sector-height").value);
+  if (!name || isNaN(height) || height <= 0) return alert("Inserisci nome e quota in metri valida!");
+  raceSectorsMap.push({ name, height });
+  raceSectorsMap.sort((a, b) => a.height - b.height);
+  document.getElementById("new-sector-name").value = "";
+  document.getElementById("new-sector-height").value = "";
+  saveRaceSectorsToStorage();
+  renderRaceSectors();
+});
+
+window.removeRaceSector = (idx) => {
+  raceSectorsMap.splice(idx, 1);
+  saveRaceSectorsToStorage();
+  renderRaceSectors();
+};
+
 function renderNodesGrid() {
   const grid = document.getElementById("nodes-status-grid");
   grid.innerHTML = "";
@@ -1480,20 +1578,36 @@ let challengeState = {
   phase: "setup", // "qualifying" | "finals" | "finished"
   qualRound: 1,
   maxQualRounds: 2,
-  sectorsConfig: [], // [{ name, startH, endH }, ...]
-  pendingSectorRun: null, // { climber, rawTime, isSlip }
+  sectorsConfig: new Array(),
+  pendingSectorRun: null,
   jollyActiveThisTurn: false,
   lastAnnouncedKey: "",
-  entries: [],
+  entries: new Array(),
   turnIndex: 0,
   subMemberIdx: 0,
   pendingMember1Time: 0,
-  matches: [],
+  matches: new Array(),
   currentMatchIdx: 0,
   currentMatchSide: "A"
 };
 
-let builtPairs = [];
+let builtPairs = new Array();
+
+function renderSectorsSetupPreview() {
+  const box = document.getElementById("sectors-setup-preview");
+  if (!box) return;
+  if (!raceSectorsMap || raceSectorsMap.length === 0) {
+    box.innerHTML = `<span style="color:var(--danger)">⚠️ Nessun settore configurato! Vai in ⚙️ Hardware -> Settori Gara Personalizzati.</span>`;
+    return;
+  }
+  let prev = 0;
+  box.innerHTML = `<strong>Settori attivi (${raceSectorsMap.length}):</strong><br/>` +
+    raceSectorsMap.map((s, idx) => {
+      const line = `• S${idx + 1} <strong>${s.name}</strong> (${prev.toFixed(1)}m → ${s.height.toFixed(1)}m)`;
+      prev = s.height;
+      return line;
+    }).join("<br/>");
+}
 
 async function autoSaveIndividualTournamentRun(climber, rawTime, outcomeLabel, phaseNote) {
   if (!climber) return;
@@ -1541,8 +1655,9 @@ function renderChallengeAthletesSelector() {
       ${a.name}
     </label>
   `).join("");
-  builtPairs = [];
+  builtPairs = new Array();
   renderPairsPreview();
+  renderSectorsSetupPreview();
 }
 
 document.getElementById("challenge-format").addEventListener("change", (e) => {
@@ -1550,6 +1665,7 @@ document.getElementById("challenge-format").addEventListener("change", (e) => {
   document.getElementById("pairs-builder-box").classList.toggle("hidden", val !== "pairs");
   document.getElementById("sectors-builder-box").classList.toggle("hidden", val !== "sectors");
   if (val === "pairs") buildPairs("balanced");
+  if (val === "sectors") renderSectorsSetupPreview();
 });
 
 window.onChallengeSelectionChange = () => {
@@ -1568,7 +1684,7 @@ function getSelectedChallengeAthletes() {
 
 function buildPairs(strategy) {
   const selected = getSelectedChallengeAthletes();
-  builtPairs = [];
+  builtPairs = new Array();
   if (selected.length < 4) {
     renderPairsPreview();
     return;
@@ -1632,35 +1748,33 @@ document.getElementById("btn-start-challenge").addEventListener("click", () => {
   const format = document.getElementById("challenge-format").value;
   const selected = getSelectedChallengeAthletes();
 
-  let entries = [];
+  let entries = new Array();
   let maxQualRounds = 2;
-  let sectorsConfig = [];
+  let sectorsConfig = new Array();
 
   if (format === "sectors") {
-    if (selected.length < 2) return alert("Seleziona almeno 2 atleti per la Gara a 4 Settori!");
+    if (selected.length < 2) return alert("Seleziona almeno 2 atleti per la Gara a Settori!");
+    if (!raceSectorsMap || raceSectorsMap.length === 0) {
+      return alert("Configura prima almeno 1 settore in ⚙️ Hardware -> Settori Gara Personalizzati!");
+    }
     maxQualRounds = parseInt(document.getElementById("sectors-rounds-count").value) || 2;
 
-    const m1 = parseFloat(document.getElementById("sec-meters-1").value) || 3.5;
-    const m2 = parseFloat(document.getElementById("sec-meters-2").value) || 7.0;
-    const m3 = parseFloat(document.getElementById("sec-meters-3").value) || 11.0;
-    const m4 = parseFloat(document.getElementById("sec-meters-4").value) || 15.0;
-
-    sectorsConfig = [
-      { name: document.getElementById("sec-name-1").value.trim() || "Settore 1", startH: 0.0, endH: m1 },
-      { name: document.getElementById("sec-name-2").value.trim() || "Settore 2", startH: m1, endH: m2 },
-      { name: document.getElementById("sec-name-3").value.trim() || "Settore 3", startH: m2, endH: m3 },
-      { name: document.getElementById("sec-name-4").value.trim() || "Settore 4", startH: m3, endH: m4 }
-    ];
+    let prevH = 0.0;
+    sectorsConfig = raceSectorsMap.map(s => {
+      const obj = { name: s.name, startH: prevH, endH: s.height };
+      prevH = s.height;
+      return obj;
+    });
 
     entries = selected.map(a => ({
       id: a.id,
       name: a.name,
-      members: [a],
+      members: new Array(a),
       pbSum: a.pb || 15.0,
       run1: null,
       run2: null,
       bestScore: null,
-      bestSectors: [null, null, null, null],
+      bestSectors: new Array(sectorsConfig.length).fill(null),
       sectorPoints: 0,
       jollyUsed: false,
       finalRank: 99
@@ -1682,7 +1796,7 @@ document.getElementById("btn-start-challenge").addEventListener("click", () => {
     entries = selected.map(a => ({
       id: a.id,
       name: a.name,
-      members: [a],
+      members: new Array(a),
       pbSum: a.pb || 15.0,
       run1: null,
       run2: null,
@@ -1705,7 +1819,7 @@ document.getElementById("btn-start-challenge").addEventListener("click", () => {
     turnIndex: 0,
     subMemberIdx: 0,
     pendingMember1Time: 0,
-    matches: [],
+    matches: new Array(),
     currentMatchIdx: 0,
     currentMatchSide: "A"
   };
@@ -1741,22 +1855,20 @@ function formatScoreDisplay(val) {
   return val.toFixed(3) + "s";
 }
 
-// Pulsante Simulazione Salita Settori (per testare senza BMP581 fisico)
 document.getElementById("btn-sim-sector-run").addEventListener("click", () => {
   const st = challengeState;
   if (!st.active || st.format !== "sectors" || st.phase !== "qualifying") return;
   const simTotal = parseFloat((6.5 + Math.random() * 2.5).toFixed(3));
-  const maxH = st.sectorsConfig[3].endH;
-  const fakeSamples = [];
+  const maxH = st.sectorsConfig[st.sectorsConfig.length - 1].endH;
+  telemetrySamples = new Array();
   for (let t = 0; t <= simTotal; t += 0.05) {
     const h = Math.pow(t / simTotal, 1.05) * maxH;
-    fakeSamples.push({ t, h, v: 0 });
+    telemetrySamples.push({ t, h, v: 0 });
   }
   recordChallengeRunResult(simTotal, false, false);
-  processSectorRunFromTelemetry(fakeSamples);
+  processSectorRunFromTelemetry(telemetrySamples);
 });
 
-// Elabora i campioni scaricati dal BMP581 per calcolare i tempi sui 4 settori
 function processSectorRunFromTelemetry(samples) {
   const st = challengeState;
   if (!st.active || st.format !== "sectors" || !st.pendingSectorRun) return;
@@ -1764,17 +1876,16 @@ function processSectorRunFromTelemetry(samples) {
   const { entry, rawTime, isSlip, usedJolly } = st.pendingSectorRun;
   st.pendingSectorRun = null;
 
+  const numSec = st.sectorsConfig.length;
   let prevT = 0;
-  const currentRunSectors = [];
 
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < numSec; i++) {
     const secCfg = st.sectorsConfig[i];
-    let tCross = (i === 3) ? rawTime : interpolateTimeAtHeight(secCfg.endH);
+    let tCross = (i === numSec - 1) ? rawTime : interpolateTimeAtHeight(secCfg.endH);
     if (tCross === null || tCross < prevT) {
-      tCross = prevT + (rawTime / 4);
+      tCross = prevT + (rawTime / numSec);
     }
     const splitSec = isSlip ? 99.0 : parseFloat((tCross - prevT).toFixed(3));
-    currentRunSectors.push(splitSec);
 
     if (entry.bestSectors[i] === null || splitSec < entry.bestSectors[i]) {
       entry.bestSectors[i] = splitSec;
@@ -1789,10 +1900,10 @@ function processSectorRunFromTelemetry(samples) {
 function recalculateAllSectorPoints(lastEntry, usedJolly) {
   const st = challengeState;
   const n = st.entries.length;
+  const numSec = st.sectorsConfig.length;
   st.entries.forEach(e => e.sectorPoints = 0);
 
-  // Assegna punti su ciascuno dei 4 settori
-  for (let s = 0; s < 4; s++) {
+  for (let s = 0; s < numSec; s++) {
     const valid = st.entries.filter(e => e.bestSectors[s] !== null && e.bestSectors[s] < 90);
     valid.sort((a, b) => a.bestSectors[s] - b.bestSectors[s]);
     valid.forEach((e, rank) => {
@@ -1800,7 +1911,6 @@ function recalculateAllSectorPoints(lastEntry, usedJolly) {
     });
   }
 
-  // Bonus Via Intera (Start -> Top)
   const validTotal = st.entries.filter(e => e.bestScore !== null && e.bestScore < 90);
   validTotal.sort((a, b) => a.bestScore - b.bestScore);
   validTotal.forEach((e, rank) => {
@@ -1808,15 +1918,14 @@ function recalculateAllSectorPoints(lastEntry, usedJolly) {
     e.sectorPoints += bonus;
   });
 
-  // Raddoppia punti guadagnati se ha giocato il Jolly!
   if (usedJolly && lastEntry) {
     lastEntry.sectorPoints += 4;
   }
 
-  // Ordina classifica generale per punti settore decrescenti
   st.entries.sort((a, b) => b.sectorPoints - a.sectorPoints || (a.bestScore || 999) - (b.bestScore || 999));
   st.entries.forEach((e, i) => e.finalRank = i + 1);
 }
+
 function handleChallengeFalseStart(reactSec) {
   const st = challengeState;
   const customPen = parseFloat(document.getElementById("slip-penalty-sec").value) || 25.0;
@@ -1850,7 +1959,6 @@ function handleChallengeFalseStart(reactSec) {
     updateChallengeUI();
   }
 }
-
 function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
   const st = challengeState;
 
@@ -1890,7 +1998,7 @@ function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
       }
       st.pendingSectorRun = { entry, rawTime: totalEntryTime, isSlip, usedJolly };
       if (isSlip) {
-        processSectorRunFromTelemetry([]);
+        processSectorRunFromTelemetry(new Array());
       }
     }
 
@@ -1956,7 +2064,7 @@ document.getElementById("btn-generate-finals").addEventListener("click", () => {
   const st = challengeState;
   st.entries.sort((a, b) => a.bestScore - b.bestScore);
   st.phase = "finals";
-  st.matches = [];
+  st.matches = new Array();
   st.currentMatchIdx = 0;
   st.currentMatchSide = "A";
   st.subMemberIdx = 0;
@@ -1968,7 +2076,7 @@ document.getElementById("btn-generate-finals").addEventListener("click", () => {
     st.matches.push({
       roundName: "Turno Eliminatorio (Bye)",
       entryA: topSeed,
-      entryB: { name: "BYE (Passa il turno)", members: [], pbSum: 0 },
+      entryB: { name: "BYE (Passa il turno)", members: new Array(), pbSum: 0 },
       scoreA: topSeed.bestScore,
       scoreB: 9999,
       winner: topSeed,
@@ -2027,7 +2135,7 @@ function advanceFinalsBracket() {
     document.getElementById("btn-save-championship").classList.remove("hidden");
   } else {
     const nextLabel = roundWinners.length === 2 ? "FINALE 1°/2° POSTO" : "SEMIFINALI";
-    st.matches = [];
+    st.matches = new Array();
     st.currentMatchIdx = 0;
     st.currentMatchSide = "A";
 
@@ -2037,7 +2145,7 @@ function advanceFinalsBracket() {
       st.matches.push({
         roundName: nextLabel + " (Bye)",
         entryA: byeEntry,
-        entryB: { name: "BYE", members: [] },
+        entryB: { name: "BYE", members: new Array() },
         scoreA: 0,
         scoreB: 9999,
         winner: byeEntry,
@@ -2082,7 +2190,7 @@ function updateChallengeUI() {
       const entry = st.entries[st.turnIndex];
       const climber = entry.members[st.subMemberIdx];
       badge.textContent = st.format === "sectors"
-        ? `4 SETTORI - SALITA ${st.qualRound} DI ${st.maxQualRounds}`
+        ? `SETTORI - SALITA ${st.qualRound} DI ${st.maxQualRounds}`
         : `QUALIFICHE - SALITA ${st.qualRound} DI ${st.maxQualRounds}`;
       nameEl.textContent = climber.name;
       infoEl.textContent = st.format === "pairs"
@@ -2108,16 +2216,14 @@ function updateChallengeUI() {
 
     if (st.format === "sectors") {
       const sorted = [...st.entries].sort((a, b) => (b.sectorPoints || 0) - (a.sectorPoints || 0) || (a.bestScore ?? 9999) - (b.bestScore ?? 9999));
+      const headersHtml = st.sectorsConfig.map(s => `<th>${s.name}</th>`).join("");
       standingsBox.innerHTML = `
         <table>
           <thead>
             <tr>
               <th>#</th>
               <th>Atleta</th>
-              <th>${st.sectorsConfig[0].name}</th>
-              <th>${st.sectorsConfig[1].name}</th>
-              <th>${st.sectorsConfig[2].name}</th>
-              <th>${st.sectorsConfig[3].name}</th>
+              ${headersHtml}
               <th>Pt</th>
             </tr>
           </thead>
@@ -2126,10 +2232,7 @@ function updateChallengeUI() {
               <tr>
                 <td>${i + 1}°</td>
                 <td><strong>${e.name.split(" ")[0]}</strong>${e.jollyUsed ? "🃏" : ""}</td>
-                <td>${e.bestSectors[0] !== null ? e.bestSectors[0].toFixed(2) + "s" : "--"}</td>
-                <td>${e.bestSectors[1] !== null ? e.bestSectors[1].toFixed(2) + "s" : "--"}</td>
-                <td>${e.bestSectors[2] !== null ? e.bestSectors[2].toFixed(2) + "s" : "--"}</td>
-                <td>${e.bestSectors[3] !== null ? e.bestSectors[3].toFixed(2) + "s" : "--"}</td>
+                ${st.sectorsConfig.map((_, sIdx) => `<td>${e.bestSectors[sIdx] !== null ? e.bestSectors[sIdx].toFixed(2) + "s" : "--"}</td>`).join("")}
                 <td><strong style="color:var(--success)">${e.sectorPoints || 0}</strong></td>
               </tr>
             `).join("")}
@@ -2249,6 +2352,7 @@ document.getElementById("btn-save-championship").addEventListener("click", async
   loadChampionshipLeaderboard();
 });
 // === FINE SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
+
 
 
 

@@ -125,40 +125,20 @@
               <option value="pure">⚡ Individuale Pura (Miglior Tempo)</option>
               <option value="handicap">🎯 Individuale Mista con Handicap (Scarto dal PB)</option>
               <option value="pairs">🤝 Sfida a Coppie (Somma Tempi)</option>
-              <option value="sectors">📊 Gara a 4 Settori Personalizzati (BMP581)</option>
+              <option value="sectors">📊 Gara a Settori Personalizzati (BMP581)</option>
             </select>
           </div>
 
-          <!-- Box Configurazione 4 Settori Personalizzati -->
+          <!-- Box Riepilogo Settori Gara (caricati da ⚙️ Hardware) -->
           <div id="sectors-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
             <div class="form-row" style="margin-bottom:8px;">
               <span style="font-size:0.8rem; font-weight:700;">Numero Salite a Testa:</span>
-              <select id="sectors-rounds-count" style="width:90px; padding:6px; font-size:0.85rem;">
+              <select id="sectors-rounds-count" style="width:95px; padding:6px; font-size:0.85rem;">
                 <option value="2" selected>2 Salite</option>
                 <option value="3">3 Salite</option>
               </select>
             </div>
-            <p class="hint" style="margin-bottom:6px;">Personalizza nome e quota finale (in metri) di ciascun settore:</p>
-            <div class="form-row" style="margin-bottom:6px;">
-              <input type="text" id="sec-name-1" value="Partenza" style="flex:2; padding:6px; font-size:0.85rem;" />
-              <input type="number" id="sec-meters-1" value="3.5" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
-              <span style="font-size:0.8rem;">m</span>
-            </div>
-            <div class="form-row" style="margin-bottom:6px;">
-              <input type="text" id="sec-name-2" value="Cambio Mano" style="flex:2; padding:6px; font-size:0.85rem;" />
-              <input type="number" id="sec-meters-2" value="7.0" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
-              <span style="font-size:0.8rem;">m</span>
-            </div>
-            <div class="form-row" style="margin-bottom:6px;">
-              <input type="text" id="sec-name-3" value="Lancio Chiave" style="flex:2; padding:6px; font-size:0.85rem;" />
-              <input type="number" id="sec-meters-3" value="11.0" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
-              <span style="font-size:0.8rem;">m</span>
-            </div>
-            <div class="form-row">
-              <input type="text" id="sec-name-4" value="Finale Top" style="flex:2; padding:6px; font-size:0.85rem;" />
-              <input type="number" id="sec-meters-4" value="15.0" step="0.1" style="flex:1; padding:6px; font-size:0.85rem;" />
-              <span style="font-size:0.8rem;">m</span>
-            </div>
+            <div id="sectors-setup-preview" style="font-size:0.8rem; color:var(--text-muted);"></div>
           </div>
 
           <!-- Opzione Regola Ufficiale False Partenze nel Torneo -->
@@ -299,7 +279,6 @@
       </div>
     </main>
     <!-- === FINE SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
-
 
 
 
@@ -455,16 +434,30 @@
         </div>
       </div>
 
+      <!-- Tabella 1: Settori Gara Personalizzati (Numero libero di settori) -->
       <div class="card">
-        <h3>📏 Mappa Altezza Prese (Per Altimetro BMP581)</h3>
-        <p class="hint">Imposta l'altezza totale della parete e le quote dei punti chiave (in metri):</p>
+        <h3>📊 Settori Gara Personalizzati (Per Sfida BMP581)</h3>
+        <p class="hint">Definisci quanti settori vuoi per le garette (es. 2, 3, 4 o più) inserendo nome e quota di fine settore:</p>
+        <div id="race-sectors-list"></div>
+        <div class="form-row" style="margin-top:10px;">
+          <input type="text" id="new-sector-name" placeholder="Nome settore (es. Lancio)" style="flex:2;" />
+          <input type="number" id="new-sector-height" step="0.05" placeholder="Metri" style="flex:1;" />
+          <button id="btn-read-live-sector" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
+          <button id="btn-add-sector" class="btn btn-small btn-primary">+</button>
+        </div>
+      </div>
+
+      <!-- Tabella 2: Mappa Altezza Prese (Per Telemetria Parete Intera) -->
+      <div class="card">
+        <h3>📏 Mappa Altezza Prese (Per Telemetria Parete Intera)</h3>
+        <p class="hint">Imposta l'altezza totale della parete e le quote dei punti chiave per l'analisi completa:</p>
         <div class="form-row" style="margin-bottom:10px;">
           <span style="font-size:0.85rem;">Altezza Foto Parete (m):</span>
           <input type="number" id="wall-total-height-input" value="15.0" step="0.5" min="3" max="30" style="width:80px; text-align:center;" />
         </div>
         <div id="holds-map-list"></div>
         <div class="form-row" style="margin-top:10px;">
-          <input type="text" id="new-hold-name" placeholder="Nome (es. Lancio 3)" style="flex:2;" />
+          <input type="text" id="new-hold-name" placeholder="Nome (es. Presa 5)" style="flex:2;" />
           <input type="number" id="new-hold-height" step="0.05" placeholder="Metri" style="flex:1;" />
           <button id="btn-read-live-alt" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
           <button id="btn-add-hold" class="btn btn-small btn-primary">+</button>
@@ -482,6 +475,7 @@
       </div>
     </main>
     <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
+
 
 
     <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
