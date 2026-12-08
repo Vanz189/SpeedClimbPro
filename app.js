@@ -501,17 +501,19 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return alert("Configura i partecipanti e premi 'AVVIA GARA / QUALIFICHE' nel pannello Sfida!");
   }
 
-  const usePlates = (currentMode === "speed" && platesEnabled);
-  if (!usePlates && activeNodes.length === 0) {
-    return alert("Seleziona almeno un pulsante attivo nelle impostazioni!");
+  // Nei Giochi di Reattività serve almeno 1 pulsante luminoso; in Speed si può partire anche in manuale puro!
+  if (currentMode === "react" && activeNodes.length === 0) {
+    return alert("Seleziona almeno un pulsante attivo nelle impostazioni per i giochi di reattività!");
   }
+
+  const usePlates = (currentMode === "speed" && platesEnabled);
 
   clearInterval(hrrInterval);
   clearInterval(delayCountdownTimer);
   document.getElementById("hrr-badge").classList.add("hidden");
   document.getElementById("save-panel").classList.add("hidden");
 
-  splits = [];
+  splits = new Array();
   hitNodesInRun.clear();
   triggeredHolds.clear();
   maxRunBpm = liveBpm;
@@ -592,7 +594,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return;
   }
 
-  // 3. RAMO SOLO PULSANTI / USO MANUALE (Senza piastre a parete)
+  // 3. RAMO SOLO PULSANTI / USO MANUALE (Senza piastre a parete e senza pulsanti)
   await runOfficialIfscStartSequence(false);
 });
 
@@ -659,13 +661,13 @@ function handleFalseStartFromPlate(reactSec) {
     : `❌ FALSA PARTENZA (Reazione ${formattedTime}s < 0.100s)`;
   document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">${labelText}</span>`;
 
-  splits = [{
+  splits = new Array({
     index: 1,
     label: "❌ Falsa Partenza",
     timeSec: reactSec,
     deltaSec: reactSec,
     bpm: liveBpm
-  }];
+  });
   renderSplitsTable();
 
   if (currentMode === "speed" && speedSubMode === "challenge" && challengeState.active) {
@@ -696,7 +698,7 @@ function handleFlyingStartGo() {
   isWaitingFlyingStart = false;
   isRunning = true;
   startTime = performance.now();
-  splits = [];
+  splits = new Array();
   hitNodesInRun.clear();
   triggeredHolds.clear();
   renderSplitsTable();
@@ -717,7 +719,7 @@ function handleFlyingStartReset() {
   isWaitingFlyingStart = true;
   clearInterval(timerInterval);
   resetNodesVisual();
-  splits = [];
+  splits = new Array();
   hitNodesInRun.clear();
   triggeredHolds.clear();
   renderSplitsTable();
@@ -752,8 +754,6 @@ document.getElementById("btn-stop").addEventListener("click", () => {
   clearInterval(delayCountdownTimer);
   sendEspCommand("DISARM_PLATES");
 
-  // Se le piastre parete sono disattivate e il cronometro stava girando in Speed,
-  // ferma subito il tempo e chiede se considerare la salita Valida o Annullata
   if (wasRunning && currentMode === "speed" && !platesEnabled) {
     isRunning = false;
     clearInterval(timerInterval);
@@ -853,7 +853,6 @@ function checkAltimeterHolds(alt) {
   });
 }
 // === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
-
 
 
 
