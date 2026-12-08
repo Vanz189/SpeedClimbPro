@@ -534,7 +534,7 @@ let expectedGoTimeMs = 0;
 
 document.getElementById("btn-start").addEventListener("click", async () => {
   if (currentMode === "speed" && speedSubMode === "challenge" && !challengeState.active) {
-    return alert("Configura i partecipanti e premi 'AVVIA GARA / QUALIFICHE' nel pannello Sfida!");
+    return alert("Configura i partecipanti e premi 'AVVIA GARA / QUALIFICHE' nel pannello Gare!");
   }
 
   // Nei Giochi di Reattività serve almeno 1 pulsante luminoso; in Speed si può partire anche in manuale puro!
@@ -550,6 +550,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   document.getElementById("save-panel").classList.add("hidden");
 
   splits = new Array();
+  telemetrySamples = new Array();
   hitNodesInRun.clear();
   triggeredHolds.clear();
   maxRunBpm = liveBpm;
@@ -570,7 +571,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
       missingNodes.forEach(id => setNodeVisual(id, "lit-red"));
       playBeep(220, 0.3, "sawtooth");
       document.getElementById("pb-diff").textContent = "Errore connessione pulsanti!";
-      alert(`⚠️ Pulsanti non collegati: ${missingNodes.map(id => "P" + id).join(", ")}.\nControlla che siano accesi oppure disattivali in ⚙️ Hardware.`);
+      alert(`⚠️ Pulsanti non collegati: ${missingNodes.map(id => "P" + id).join(", ")}.\nControlla che siano accesi oppure disattivali in ⚙️ Impostazioni.`);
       return;
     }
   }
