@@ -80,7 +80,7 @@
     <!-- === FINE SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
 
 
-     <!-- === INIZIO SEZIONE 4: VISTA ALLENAMENTO (SALITA, RIP. SETTORE, REATTIVITÀ) === -->
+    <!-- === INIZIO SEZIONE 4: VISTA ALLENAMENTO (SALITA, RIP. SETTORE, REATTIVITÀ) === -->
     <main id="tab-timer" class="tab-content active">
       <!-- Selettore Pulito a 3 Modalità -->
       <div class="mode-switcher" style="grid-template-columns: repeat(3, 1fr);">
@@ -93,24 +93,32 @@
       <div id="sector-rep-panel" class="card hidden">
         <div class="card-header">
           <h3>🎯 Ripetizione Settore (BMP581)</h3>
-          <button id="btn-clear-sector-reps" class="btn btn-small btn-secondary">🔄 Azzera Serie</button>
+          <button id="btn-clear-sector-reps" class="btn btn-small btn-secondary">🔄 Azzera</button>
         </div>
-        <p class="hint" style="margin-bottom:8px;">Trascina le 2 righe sulla parete: il tempo parte alla <strong>Riga 1</strong> e si ferma alla <strong>Riga 2</strong> (salvato per atleta):</p>
 
         <div class="sector-rep-layout">
+          <!-- Foto parete più grande con solo 2 righe sottili senza testo -->
           <div class="sector-wall-box" id="sector-wall-interactive">
             <img src="parete.png?v=2" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='parete.jpg';}else if(this.dataset.t==1){this.dataset.t=2;this.src='parete.jpeg';}" alt="Parete" class="wall-photo" />
-            <div id="drag-line-end" class="drag-line end" style="bottom: 65%;">
-              <span>RIGA 2 (FINE): <strong id="lbl-sec-end">9.75m</strong></span>
-            </div>
-            <div id="drag-line-start" class="drag-line start" style="bottom: 25%;">
-              <span>RIGA 1 (INIZIO): <strong id="lbl-sec-start">3.75m</strong></span>
-            </div>
+            <div id="drag-line-end" class="thin-sector-line end" style="bottom: 65%;"></div>
+            <div id="drag-line-start" class="thin-sector-line start" style="bottom: 25%;"></div>
           </div>
 
           <div class="sector-rep-table-box">
+            <!-- Inserimento numerico quote per atleta -->
+            <div style="background:var(--bg-dark); padding:8px; border-radius:8px; margin-bottom:8px;">
+              <div class="form-row" style="margin-bottom:6px;">
+                <span style="font-size:0.75rem; color:#facc15; font-weight:700; flex:1;">🟡 Riga 1 (m):</span>
+                <input type="number" id="input-sec-start-m" step="0.05" min="0" max="30" value="3.50" style="width:72px; padding:5px; font-size:0.85rem; text-align:center;" />
+              </div>
+              <div class="form-row">
+                <span style="font-size:0.75rem; color:#22c55e; font-weight:700; flex:1;">🟢 Riga 2 (m):</span>
+                <input type="number" id="input-sec-end-m" step="0.05" min="0.1" max="30" value="9.50" style="width:72px; padding:5px; font-size:0.85rem; text-align:center;" />
+              </div>
+            </div>
+
             <div class="table-wrapper">
-              <table>
+              <table style="font-size:0.8rem;">
                 <thead>
                   <tr><th>#</th><th>Tratto</th><th>Vel.</th><th>Diff</th></tr>
                 </thead>
@@ -123,8 +131,8 @@
         </div>
       </div>
 
-      <!-- BOX MODALITÀ PIASTRE START & TOP (Visibile quando Piastre sono attive) -->
-      <div id="plates-control-box" class="plates-box hidden">
+      <!-- BOX MODALITÀ PIASTRE START & TOP (Attivo di default) -->
+      <div id="plates-control-box" class="plates-box">
         <div class="plates-status-row">
           <span style="font-weight:700; font-size:0.85rem;">🏁 Piastre Parete</span>
           <span id="plate-foot-badge" class="foot-badge free">🦶 Pedana: LIBERA</span>
@@ -187,7 +195,8 @@
         </div>
       </div>
 
-      <div class="nodes-grid" id="nodes-status-grid"></div>
+      <!-- Griglia pulsanti laser (Nascosta automaticamente quando tutti i pulsanti sono disattivati) -->
+      <div class="nodes-grid hidden" id="nodes-status-grid"></div>
 
       <!-- Pulsanti Avvio, Stop e Penalità Scivolata -->
       <div class="action-buttons">
@@ -422,100 +431,116 @@
 
 
 
-    <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI ORDINATE === -->
+    <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI A MENU A TENDINA === -->
     <main id="tab-settings" class="tab-content">
-      <!-- GRUPPO 1: SENSORI & HARDWARE -->
-      <div class="card">
-        <h3 style="color:var(--primary); margin-bottom:10px;">🔌 1. Sensori & Hardware</h3>
 
-        <div class="card-header" style="margin-bottom:4px;">
-          <span style="font-weight:700;">🏁 Piastre Parete (Start & Top)</span>
-          <label class="toggle-switch">
-            <input type="checkbox" id="toggle-plates" />
-            <span class="slider"></span>
-          </label>
+      <!-- TENDINA 1: SENSORI & HARDWARE -->
+      <details class="card settings-accordion" open>
+        <summary class="accordion-title">🔌 1. Sensori & Hardware</summary>
+        <div class="accordion-body">
+          <div class="card-header" style="margin-bottom:4px;">
+            <span style="font-weight:700;">🏁 Piastre Parete (Start & Top)</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-plates" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <p class="hint">Attive di default per pedana Start (GPIO 4) e piastra Top (GPIO 5).</p>
+
+          <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+
+          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Pulsanti Laser Attivi (ID 2-7)</p>
+          <p class="hint">Disattivati di default. Selezionali solo se li monti in parete:</p>
+          <div id="active-nodes-config" class="checkbox-grid" style="margin-bottom:12px;"></div>
+
+          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Sensibilità Laser (VL53L0X)</p>
+          <div class="form-row">
+            <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(150)">Parete (150mm)</button>
+            <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(500)">Terra (500mm)</button>
+          </div>
+          <div class="form-row" style="margin-top:8px;">
+            <input type="range" id="dist-slider" min="50" max="800" step="10" value="150" />
+            <span id="dist-val" style="font-size:0.85rem;">150 mm</span>
+            <button class="btn btn-small btn-primary" onclick="sendSensorDistance(document.getElementById('dist-slider').value)">Applica</button>
+          </div>
         </div>
-        <p class="hint">Attiva per usare pedana di Start (GPIO 4) e piastra Top (GPIO 5).</p>
+      </details>
 
-        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+      <!-- TENDINA 2: REGOLE & AUDIO -->
+      <details class="card settings-accordion">
+        <summary class="accordion-title">⚖️ 2. Regole & Audio</summary>
+        <div class="accordion-body">
+          <div class="card-header" style="margin-bottom:4px;">
+            <span style="font-weight:700;">🔊 Annuncio Vocale Atleta</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-voice-call" />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <p class="hint">Legge ad alta voce il nome del prossimo atleta nelle gare.</p>
 
-        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Pulsanti Laser Attivi (ID 2-7)</p>
-        <div id="active-nodes-config" class="checkbox-grid" style="margin-bottom:12px;"></div>
+          <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
 
-        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Sensibilità Laser (VL53L0X)</p>
-        <div class="form-row">
-          <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(150)">Parete (150mm)</button>
-          <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(500)">Terra (500mm)</button>
+          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">⚠️ Secondi Extra Penalità Scivolata</p>
+          <p class="hint">0 = registra solo il tempo esatto fino alla scivolata (oppure aggiungi secondi extra):</p>
+          <div class="form-row">
+            <input type="number" id="slip-penalty-sec" value="0" min="0" max="120" step="1" style="flex:1;" />
+            <span style="font-weight:700;">secondi extra</span>
+          </div>
         </div>
-        <div class="form-row" style="margin-top:8px;">
-          <input type="range" id="dist-slider" min="50" max="800" step="10" value="150" />
-          <span id="dist-val" style="font-size:0.85rem;">150 mm</span>
-          <button class="btn btn-small btn-primary" onclick="sendSensorDistance(document.getElementById('dist-slider').value)">Applica</button>
+      </details>
+
+      <!-- TENDINA 3: PARETE INTERA (MAPPA PRESE) -->
+      <details class="card settings-accordion">
+        <summary class="accordion-title">🏔️ 3. Parete Intera (Mappa Prese)</summary>
+        <div class="accordion-body">
+          <div class="form-row" style="margin-bottom:10px;">
+            <span style="font-size:0.85rem;">Altezza Foto Parete (m):</span>
+            <input type="number" id="wall-total-height-input" value="15.0" step="0.5" min="3" max="30" style="width:80px; text-align:center;" />
+          </div>
+          <p class="hint">Numera le prese e salva le loro altezze per analizzarle nella scheda Telemetria:</p>
+          <div id="holds-map-list"></div>
+          <div class="form-row" style="margin-top:8px;">
+            <input type="text" id="new-hold-name" placeholder="Presa (es. Presa 5)" style="flex:2;" />
+            <input type="number" id="new-hold-height" step="0.05" placeholder="Metri" style="flex:1;" />
+            <button id="btn-read-live-alt" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
+            <button id="btn-add-hold" class="btn btn-small btn-primary">+</button>
+          </div>
         </div>
-      </div>
+      </details>
 
-      <!-- GRUPPO 2: REGOLE & AUDIO -->
-      <div class="card">
-        <h3 style="color:var(--primary); margin-bottom:10px;">⚖️ 2. Regole & Audio</h3>
-
-        <div class="card-header" style="margin-bottom:4px;">
-          <span style="font-weight:700;">🔊 Annuncio Vocale Atleta</span>
-          <label class="toggle-switch">
-            <input type="checkbox" id="toggle-voice-call" />
-            <span class="slider"></span>
-          </label>
+      <!-- TENDINA 4: SETTORI GARA (SFIDA BMP581) -->
+      <details class="card settings-accordion">
+        <summary class="accordion-title">📊 4. Settori Gara (Sfida BMP581)</summary>
+        <div class="accordion-body">
+          <p class="hint">Definisci numero, nome e quota finale dei settori per le garette a punti:</p>
+          <div id="race-sectors-list"></div>
+          <div class="form-row" style="margin-top:8px;">
+            <input type="text" id="new-sector-name" placeholder="Nome settore" style="flex:2;" />
+            <input type="number" id="new-sector-height" step="0.05" placeholder="Metri" style="flex:1;" />
+            <button id="btn-read-live-sector" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
+            <button id="btn-add-sector" class="btn btn-small btn-primary">+</button>
+          </div>
         </div>
-        <p class="hint">Legge ad alta voce il nome del prossimo atleta nelle gare.</p>
+      </details>
 
-        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
-
-        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">⚠️ Penalità Scivolata / Caduta</p>
-        <div class="form-row">
-          <input type="number" id="slip-penalty-sec" value="25" min="5" max="120" step="1" style="flex:1;" />
-          <span style="font-weight:700;">secondi</span>
+      <!-- TENDINA 5: ATLETI PALESTRA -->
+      <details class="card settings-accordion">
+        <summary class="accordion-title">👥 5. Atleti Palestra</summary>
+        <div class="accordion-body">
+          <p class="hint">Modifica Nome, Anno, Personal Best (PB), Soglia BPM o elimina un atleta:</p>
+          <div id="manage-athletes-list"></div>
         </div>
-      </div>
-
-      <!-- GRUPPO 3: PARETE, SETTORI & ATLETI -->
-      <div class="card">
-        <h3 style="color:var(--primary); margin-bottom:10px;">📏 3. Parete, Settori & Atleti</h3>
-
-        <p style="font-weight:700; font-size:0.9rem; margin-bottom:4px;">📊 Settori Gara Personalizzati (Sfida BMP581)</p>
-        <p class="hint">Definisci numero, nome e quota finale dei settori per le garette:</p>
-        <div id="race-sectors-list"></div>
-        <div class="form-row" style="margin-top:8px; margin-bottom:14px;">
-          <input type="text" id="new-sector-name" placeholder="Nome settore" style="flex:2;" />
-          <input type="number" id="new-sector-height" step="0.05" placeholder="Metri" style="flex:1;" />
-          <button id="btn-read-live-sector" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
-          <button id="btn-add-sector" class="btn btn-small btn-primary">+</button>
-        </div>
-
-        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
-
-        <p style="font-weight:700; font-size:0.9rem; margin-bottom:4px;">🏔️ Mappa Prese Parete Intera (Telemetria)</p>
-        <div class="form-row" style="margin-bottom:8px;">
-          <span style="font-size:0.85rem;">Altezza Foto Parete (m):</span>
-          <input type="number" id="wall-total-height-input" value="15.0" step="0.5" min="3" max="30" style="width:80px; text-align:center;" />
-        </div>
-        <div id="holds-map-list"></div>
-        <div class="form-row" style="margin-top:8px; margin-bottom:14px;">
-          <input type="text" id="new-hold-name" placeholder="Nome presa" style="flex:2;" />
-          <input type="number" id="new-hold-height" step="0.05" placeholder="Metri" style="flex:1;" />
-          <button id="btn-read-live-alt" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
-          <button id="btn-add-hold" class="btn btn-small btn-primary">+</button>
-        </div>
-
-        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
-
-        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">👥 Anagrafica Atleti Palestra</p>
-        <div id="manage-athletes-list"></div>
-      </div>
+      </details>
 
       <div class="card">
         <button id="btn-logout" class="btn btn-danger full-width">Esci dall'Account</button>
       </div>
     </main>
-    <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI ORDINATE === -->
+    <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI A MENU A TENDINA === -->
+
+
+
 
     <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 4 SCHEDE === -->
     <nav class="bottom-nav">

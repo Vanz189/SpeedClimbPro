@@ -71,25 +71,25 @@ let startTime = 0;
 let timerInterval = null;
 let hrrInterval = null;
 
-let activeNodes = new Array(2, 3, 4, 5, 6, 7); // ID pulsanti attivi
-let nodeBatteries = {}; // { 2: 95, 3: 88, ... }
+let activeNodes = new Array(); // Tutti i pulsanti disattivati di default
+let nodeBatteries = {};
 let currentAthlete = null;
-let athletesList = [];
-let currentRunsHistory = [];
+let athletesList = new Array();
+let currentRunsHistory = new Array();
 
 let liveBpm = 0;
 let maxRunBpm = 0;
-let splits = []; // { index, label, timeSec, deltaSec, bpm }
+let splits = new Array();
 let hitNodesInRun = new Set();
 
-// Altimetro BMP390 (Abilitabile/Disabilitabile)
+// Altimetro BMP581 (Abilitabile/Disabilitabile)
 let altimeterEnabled = false;
 let currentAltitude = 0.0;
 let holdsMap = [
-  { name: "Partenza", height: 1.2 },
-  { name: "Metà Parete", height: 5.0 },
-  { name: "Lancio Chiave", height: 7.5 },
-  { name: "Top", height: 10.0 }
+  { name: "Presa 1", height: 1.2 },
+  { name: "Presa 5", height: 5.0 },
+  { name: "Presa 10", height: 7.5 },
+  { name: "Top", height: 15.0 }
 ];
 let triggeredHolds = new Set();
 
@@ -97,7 +97,7 @@ let triggeredHolds = new Set();
 let reactTargetNode = null;
 let reactTargetColor = "G";
 let reactStepStartTime = 0;
-let memorySequence = [];
+let memorySequence = new Array();
 let memoryUserIndex = 0;
 let vsScores = { blue: 0, yellow: 0 };
 let vsNodeBlue = null, vsNodeYellow = null;
@@ -170,7 +170,7 @@ if (voiceToggleEl) {
 
 // === INIZIO SEZIONE 5: LOGIN E NAVIGAZIONE ===
 let speedSubMode = "single"; // "single" | "sector_rep" | "challenge"
-let platesEnabled = false;
+let platesEnabled = true; // Piastre attive di default
 let plateStartPressed = false;
 let isWaitingFlyingStart = false;
 let isCountingDownDelay = false;
@@ -236,7 +236,6 @@ document.querySelectorAll(".nav-btn").forEach(btn => {
   btn.addEventListener("click", () => switchBottomTab(btn.dataset.tab));
 });
 
-// Tasto rapido dentro la scheda Gare per tornare al cronometro mantenendo il torneo attivo
 const btnGoTimerRace = document.getElementById("btn-go-to-timer-race");
 if (btnGoTimerRace) {
   btnGoTimerRace.addEventListener("click", () => {
@@ -247,7 +246,6 @@ if (btnGoTimerRace) {
   });
 }
 
-// Sotto-schede dentro Analisi (Telemetria BMP581 vs Storico & Campionato)
 document.getElementById("sub-telemetry-btn").addEventListener("click", () => {
   document.getElementById("sub-telemetry-btn").classList.add("active");
   document.getElementById("sub-history-btn").classList.remove("active");
@@ -265,7 +263,6 @@ document.getElementById("sub-history-btn").addEventListener("click", () => {
   updateHistoryView();
 });
 
-// 3 Pulsanti modalità nella scheda Allenamento
 document.getElementById("mode-speed-btn").addEventListener("click", () => {
   if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
   currentMode = "speed";
@@ -823,13 +820,13 @@ document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   expectedGoTimeMs = 0;
   sendEspCommand("DISARM_PLATES");
   const elapsed = (performance.now() - startTime) / 1000;
-  const customPen = parseFloat(document.getElementById("slip-penalty-sec").value) || 25.0;
-  const penaltyTime = Math.max(customPen, elapsed + 5.0);
+  const extraPen = parseFloat(document.getElementById("slip-penalty-sec").value) || 0;
+  const penaltyTime = elapsed + extraPen;
 
   document.getElementById("main-clock").textContent = penaltyTime.toFixed(3);
   splits.push({
     index: splits.length + 1,
-    label: `⚠️ SCIVOLATA (Penalità ${penaltyTime.toFixed(1)}s)`,
+    label: extraPen > 0 ? `⚠️ SCIVOLATA (+${extraPen.toFixed(1)}s)` : `⚠️ SCIVOLATA (Tempo fermo)`,
     timeSec: penaltyTime,
     deltaSec: penaltyTime,
     bpm: liveBpm
@@ -837,6 +834,7 @@ document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   renderSplitsTable();
   stopSession(true, true);
 });
+
 
 function updateStandardClock() {
   const elapsed = (performance.now() - startTime) / 1000;
@@ -1192,11 +1190,19 @@ window.removeRaceSector = (idx) => {
 
 function renderNodesGrid() {
   const grid = document.getElementById("nodes-status-grid");
+  if (!grid) return;
+
+  if (activeNodes.length === 0) {
+    grid.classList.add("hidden");
+    grid.innerHTML = "";
+    return;
+  }
+
+  grid.classList.remove("hidden");
   grid.innerHTML = "";
-  [2, 3, 4, 5, 6, 7].forEach(id => {
+  activeNodes.forEach(id => {
     const bat = nodeBatteries[id] !== undefined ? `🔋${nodeBatteries[id]}%` : "🔋--";
-    const active = activeNodes.includes(id) ? "" : "style='opacity:0.3'";
-    grid.innerHTML += `<div id="node-pill-${id}" class="node-pill" ${active}>P${id}<small>${bat}</small></div>`;
+    grid.innerHTML += `<div id="node-pill-${id}" class="node-pill">P${id}<small>${bat}</small></div>`;
   });
 }
 
@@ -2424,7 +2430,7 @@ document.getElementById("btn-save-championship").addEventListener("click", async
 // === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
 let telemetrySamples = new Array();
 let telemetryChart = null;
-let sectorRepHistory = new Array(); // { timeSec, speedMs, distM }
+let sectorRepHistory = new Array();
 let activeSectorStartM = 3.5;
 let activeSectorEndM = 9.5;
 
@@ -2445,8 +2451,8 @@ function syncAthleteSectorLines() {
       activeSectorEndM = saved.end;
     }
   }
-  activeSectorStartM = Math.max(0.2, Math.min(maxH - 0.5, activeSectorStartM));
-  activeSectorEndM = Math.max(activeSectorStartM + 0.3, Math.min(maxH, activeSectorEndM));
+  activeSectorStartM = Math.max(0.1, Math.min(maxH - 0.3, activeSectorStartM));
+  activeSectorEndM = Math.max(activeSectorStartM + 0.2, Math.min(maxH, activeSectorEndM));
   updateSectorLinesVisual();
 }
 
@@ -2454,17 +2460,16 @@ function updateSectorLinesVisual() {
   const maxH = getWallMaxHeight();
   const lineStart = document.getElementById("drag-line-start");
   const lineEnd = document.getElementById("drag-line-end");
-  const lblStart = document.getElementById("lbl-sec-start");
-  const lblEnd = document.getElementById("lbl-sec-end");
-  if (!lineStart || !lineEnd) return;
+  const inStart = document.getElementById("input-sec-start-m");
+  const inEnd = document.getElementById("input-sec-end-m");
 
   const pctStart = Math.max(2, Math.min(95, (activeSectorStartM / maxH) * 100));
   const pctEnd = Math.max(5, Math.min(98, (activeSectorEndM / maxH) * 100));
 
-  lineStart.style.bottom = pctStart + "%";
-  lineEnd.style.bottom = pctEnd + "%";
-  if (lblStart) lblStart.textContent = activeSectorStartM.toFixed(2) + "m";
-  if (lblEnd) lblEnd.textContent = activeSectorEndM.toFixed(2) + "m";
+  if (lineStart) lineStart.style.bottom = pctStart + "%";
+  if (lineEnd) lineEnd.style.bottom = pctEnd + "%";
+  if (inStart && document.activeElement !== inStart) inStart.value = activeSectorStartM.toFixed(2);
+  if (inEnd && document.activeElement !== inEnd) inEnd.value = activeSectorEndM.toFixed(2);
 }
 
 async function persistAthleteSectorLines() {
@@ -2486,47 +2491,33 @@ async function persistAthleteSectorLines() {
 }
 
 function initSectorRepDraggers() {
-  const wallBox = document.getElementById("sector-wall-interactive");
-  const lineStart = document.getElementById("drag-line-start");
-  const lineEnd = document.getElementById("drag-line-end");
-  if (!wallBox || !lineStart || !lineEnd) return;
+  const inStart = document.getElementById("input-sec-start-m");
+  const inEnd = document.getElementById("input-sec-end-m");
 
-  let draggingTarget = null; // "start" | "end"
-
-  const onMove = (clientY) => {
-    if (!draggingTarget) return;
-    const rect = wallBox.getBoundingClientRect();
-    const relY = rect.bottom - clientY;
-    const ratio = Math.max(0.02, Math.min(0.98, relY / rect.height));
-    const maxH = getWallMaxHeight();
-    const meters = parseFloat((ratio * maxH).toFixed(2));
-
-    if (draggingTarget === "start") {
-      activeSectorStartM = Math.min(meters, activeSectorEndM - 0.30);
-    } else {
-      activeSectorEndM = Math.max(meters, activeSectorStartM + 0.30);
-    }
-    updateSectorLinesVisual();
-  };
-
-  const onEnd = () => {
-    if (draggingTarget) {
-      draggingTarget = null;
+  if (inStart) {
+    inStart.addEventListener("change", () => {
+      const maxH = getWallMaxHeight();
+      let val = parseFloat(inStart.value);
+      if (isNaN(val)) val = 0.5;
+      activeSectorStartM = Math.max(0.1, Math.min(maxH - 0.3, val));
+      if (activeSectorEndM <= activeSectorStartM) {
+        activeSectorEndM = Math.min(maxH, activeSectorStartM + 0.5);
+      }
+      updateSectorLinesVisual();
       persistAthleteSectorLines();
-    }
-  };
+    });
+  }
 
-  lineStart.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    draggingTarget = "start";
-  });
-  lineEnd.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    draggingTarget = "end";
-  });
-
-  window.addEventListener("pointermove", (e) => onMove(e.clientY));
-  window.addEventListener("pointerup", onEnd);
+  if (inEnd) {
+    inEnd.addEventListener("change", () => {
+      const maxH = getWallMaxHeight();
+      let val = parseFloat(inEnd.value);
+      if (isNaN(val)) val = maxH;
+      activeSectorEndM = Math.max(activeSectorStartM + 0.2, Math.min(maxH, val));
+      updateSectorLinesVisual();
+      persistAthleteSectorLines();
+    });
+  }
 
   const btnClearReps = document.getElementById("btn-clear-sector-reps");
   if (btnClearReps) {
@@ -2567,7 +2558,7 @@ function evaluateSectorRepetitionFromSamples() {
   const t2 = interpolateTimeAtHeight(activeSectorEndM);
 
   if (t1 === null || t2 === null || t2 <= t1) {
-    document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Quote Riga 1 (${activeSectorStartM.toFixed(1)}m) → Riga 2 (${activeSectorEndM.toFixed(1)}m) non attraversate</span>`;
+    document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Quote Riga 1 (${activeSectorStartM.toFixed(2)}m) → Riga 2 (${activeSectorEndM.toFixed(2)}m) non attraversate</span>`;
     return;
   }
 
@@ -2576,7 +2567,7 @@ function evaluateSectorRepetitionFromSamples() {
   const avgSpeedMs = distM / sectorDuration;
 
   document.getElementById("main-clock").textContent = sectorDuration.toFixed(3);
-  document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎯 Tratto ${activeSectorStartM.toFixed(1)}m → ${activeSectorEndM.toFixed(1)}m: ${sectorDuration.toFixed(3)}s (${avgSpeedMs.toFixed(2)} m/s)</span>`;
+  document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎯 Tratto ${activeSectorStartM.toFixed(2)}m → ${activeSectorEndM.toFixed(2)}m: ${sectorDuration.toFixed(3)}s (${avgSpeedMs.toFixed(2)} m/s)</span>`;
 
   sectorRepHistory.push({
     timeSec: sectorDuration,
@@ -2658,18 +2649,10 @@ function renderTelemetryView() {
   const segListEl = document.getElementById("telemetry-segments-list");
   if (!overlaysEl || !segListEl) return;
 
-  const wallMaxH = getWallMaxHeight();
+  // Foto pulita senza righe blu sovrapposte (restano visibili i numeri delle prese sulla foto)
   overlaysEl.innerHTML = "";
 
   const sortedHolds = [...holdsMap].sort((a, b) => a.height - b.height);
-  sortedHolds.forEach(hold => {
-    const pctBottom = Math.max(2, Math.min(96, (hold.height / wallMaxH) * 100));
-    const lineDiv = document.createElement("div");
-    lineDiv.className = "wall-line";
-    lineDiv.style.bottom = pctBottom + "%";
-    lineDiv.innerHTML = `<span class="wall-line-tag">${hold.height.toFixed(1)}m</span>`;
-    overlaysEl.appendChild(lineDiv);
-  });
 
   if (telemetrySamples.length < 2) {
     document.getElementById("replay-control-box").classList.add("hidden");
@@ -2706,7 +2689,7 @@ function renderTelemetryView() {
       segCardsHtml += `
         <div class="tel-seg-card ${speedClass}">
           <div class="tel-seg-top">
-            <span>${hold.name} (${hold.height.toFixed(1)}m)</span>
+            <span>${hold.name} (${hold.height.toFixed(2)}m)</span>
             <strong>${tAtHold.toFixed(3)}s</strong>
           </div>
           <div class="tel-seg-sub">
@@ -2811,4 +2794,3 @@ function renderTelemetryChart() {
   });
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
-
