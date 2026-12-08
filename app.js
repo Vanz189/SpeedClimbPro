@@ -1121,22 +1121,32 @@ function renderRaceSectors() {
   if (typeof renderSectorsSetupPreview === "function") renderSectorsSetupPreview();
 }
 
-document.getElementById("btn-read-live-sector").addEventListener("click", () => {
-  if (!altimeterEnabled) return alert("Attiva prima l'interruttore BMP581 nella barra in alto!");
-  document.getElementById("new-sector-height").value = currentAltitude.toFixed(2);
-});
+const btnReadLiveSector = document.getElementById("btn-read-live-sector");
+if (btnReadLiveSector) {
+  btnReadLiveSector.addEventListener("click", () => {
+    if (!altimeterEnabled) return alert("Attiva prima l'interruttore BMP581 nella barra in alto!");
+    const hInput = document.getElementById("new-sector-height");
+    if (hInput) hInput.value = currentAltitude.toFixed(2);
+  });
+}
 
-document.getElementById("btn-add-sector").addEventListener("click", () => {
-  const name = document.getElementById("new-sector-name").value.trim();
-  const height = parseFloat(document.getElementById("new-sector-height").value);
-  if (!name || isNaN(height) || height <= 0) return alert("Inserisci nome e quota in metri valida!");
-  raceSectorsMap.push({ name, height });
-  raceSectorsMap.sort((a, b) => a.height - b.height);
-  document.getElementById("new-sector-name").value = "";
-  document.getElementById("new-sector-height").value = "";
-  saveRaceSectorsToStorage();
-  renderRaceSectors();
-});
+const btnAddSector = document.getElementById("btn-add-sector");
+if (btnAddSector) {
+  btnAddSector.addEventListener("click", () => {
+    const nameEl = document.getElementById("new-sector-name");
+    const heightEl = document.getElementById("new-sector-height");
+    if (!nameEl || !heightEl) return;
+    const name = nameEl.value.trim();
+    const height = parseFloat(heightEl.value);
+    if (!name || isNaN(height) || height <= 0) return alert("Inserisci nome e quota in metri valida!");
+    raceSectorsMap.push({ name, height });
+    raceSectorsMap.sort((a, b) => a.height - b.height);
+    nameEl.value = "";
+    heightEl.value = "";
+    saveRaceSectorsToStorage();
+    renderRaceSectors();
+  });
+}
 
 window.removeRaceSector = (idx) => {
   raceSectorsMap.splice(idx, 1);
@@ -1218,10 +1228,13 @@ function renderHoldsMap() {
   `).join("");
 }
 
-document.getElementById("btn-read-live-alt").addEventListener("click", () => {
-  if (!altimeterEnabled) return alert("Attiva prima l'interruttore BMP581 nella barra in alto!");
-  document.getElementById("new-hold-height").value = currentAltitude.toFixed(2);
-});
+const btnReadLiveAlt = document.getElementById("btn-read-live-alt");
+if (btnReadLiveAlt) {
+  btnReadLiveAlt.addEventListener("click", () => {
+    if (!altimeterEnabled) return alert("Attiva prima l'interruttore BMP581 nella barra in alto!");
+    document.getElementById("new-hold-height").value = currentAltitude.toFixed(2);
+  });
+}
 
 document.getElementById("btn-add-hold").addEventListener("click", () => {
   const name = document.getElementById("new-hold-name").value.trim();
@@ -1317,6 +1330,7 @@ window.deleteAthlete = async (id) => {
   alert("Atleta eliminato.");
 };
 // === FINE SEZIONE 9: AGGIORNAMENTO UI E IMPOSTAZIONI HARDWARE ===
+
 
 
 // === INIZIO SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
@@ -2357,11 +2371,10 @@ document.getElementById("btn-save-championship").addEventListener("click", async
 
 
 // === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & FOTO PARETE ===
-let telemetrySamples = []; // { t: secondi, h: metri, v: m/s }
+let telemetrySamples = new Array();
 let telemetryChart = null;
 
 function ingestAltimeterBatch(payload) {
-  // Formato ricevuto dal Master: "0.05,0.12|0.10,0.28|..."
   const pairs = payload.split("|");
   for (const p of pairs) {
     const parts = p.split(",");
@@ -2380,10 +2393,13 @@ function finalizeAltimeterBatch() {
   telemetrySamples.sort((a, b) => a.t - b.t);
   computeVerticalVelocities();
   renderTelemetryView();
+
+  if (typeof processSectorRunFromTelemetry === "function") {
+    processSectorRunFromTelemetry(telemetrySamples);
+  }
 }
 
 function computeVerticalVelocities() {
-  // Calcola velocità verticale istantanea smussata su finestra di 3 campioni
   for (let i = 0; i < telemetrySamples.length; i++) {
     const prevIdx = Math.max(0, i - 2);
     const dt = telemetrySamples[i].t - telemetrySamples[prevIdx].t;
@@ -2392,15 +2408,13 @@ function computeVerticalVelocities() {
   }
 }
 
-// Pulsante Demo nella scheda Telemetria per provare subito foto parete, linee e Replay
 document.getElementById("btn-demo-telemetry").addEventListener("click", () => {
-  telemetrySamples = [];
+  telemetrySamples = new Array();
   const totalTime = 6.85;
   const maxH = parseFloat(document.getElementById("wall-total-height-input").value) || 15.0;
 
   for (let t = 0; t <= totalTime; t += 0.05) {
     const norm = t / totalTime;
-    // Curva realistica con accelerazione iniziale, leggera esitazione a metà e lancio finale
     const wave = Math.sin(norm * Math.PI * 4) * 0.015;
     const h = Math.min(maxH, Math.max(0, (Math.pow(norm, 1.08) + wave) * maxH));
     telemetrySamples.push({ t: parseFloat(t.toFixed(3)), h: parseFloat(h.toFixed(3)), v: 0 });
@@ -2432,7 +2446,6 @@ function renderTelemetryView() {
   const wallMaxH = parseFloat(document.getElementById("wall-total-height-input").value) || 15.0;
   overlaysEl.innerHTML = "";
 
-  // Disegna sempre le linee di quota della Mappa Prese sopra la foto della parete
   const sortedHolds = [...holdsMap].sort((a, b) => a.height - b.height);
   sortedHolds.forEach(hold => {
     const pctBottom = Math.max(2, Math.min(96, (hold.height / wallMaxH) * 100));
@@ -2459,7 +2472,6 @@ function renderTelemetryView() {
   document.getElementById("tel-avg-speed").textContent = avgSpeed.toFixed(2) + " m/s";
   document.getElementById("tel-max-speed").textContent = maxSpeed.toFixed(2) + " m/s";
   document.getElementById("tel-total-height").textContent = maxHeightReached.toFixed(2) + " m";
-  // Calcola tempi e velocità tratto per tratto in base alla Mappa Altezza Prese
   let prevH = 0;
   let prevT = 0;
   let segCardsHtml = "";
@@ -2494,7 +2506,6 @@ function renderTelemetryView() {
 
   segListEl.innerHTML = segCardsHtml || `<p class="empty-msg">Nessuna presa raggiunta nella mappa configurata.</p>`;
 
-  // Attiva cursore interattivo Replay Salita
   const replayBox = document.getElementById("replay-control-box");
   const slider = document.getElementById("telemetry-replay-slider");
   const cursor = document.getElementById("wall-replay-cursor");
@@ -2584,4 +2595,5 @@ function renderTelemetryChart() {
   });
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & FOTO PARETE ===
+
 
