@@ -665,30 +665,22 @@ async function runOfficialIfscStartSequence(withPlates) {
 
   isRunning = true;
   startTime = performance.now();
+  document.getElementById("pb-diff").textContent = "In corso...";
 
   if (altimeterEnabled) sendEspCommand("ALT_ZERO");
+  if (typeof startAutoVideoRecording === "function") startAutoVideoRecording();
 
   if (currentMode === "speed") {
     activeNodes.forEach(id => {
       sendEspCommand(`LED:${id}:G`);
       setNodeVisual(id, "lit-green");
     });
-
-    // In Ripetizione Settore il cronometro resta fermo a 00.000 finché non tocchi il 1° pulsante!
-    if (speedSubMode === "sector_rep") {
-      document.getElementById("main-clock").textContent = "00.000";
-      document.getElementById("pb-diff").innerHTML = altimeterEnabled
-        ? `<span style="color:#38bdf8">📡 BMP581 attivo: sali e premi STOP in cima</span>`
-        : `<span style="color:#facc15">⏳ Tocca il 1° pulsante (Riga 1) per avviare il tempo...</span>`;
-    } else {
-      document.getElementById("pb-diff").textContent = "In corso...";
-      timerInterval = setInterval(updateStandardClock, 16);
-    }
+    timerInterval = setInterval(updateStandardClock, 16);
   } else {
-    document.getElementById("pb-diff").textContent = "In corso...";
     startReactionGame();
   }
 }
+
 
 // Eventi ricevuti dal Master per le Piastre Start & Top
 function handleFalseStartFromPlate(reactSec) {
@@ -756,6 +748,7 @@ function handleFlyingStartGo() {
 
   document.getElementById("pb-diff").textContent = "⚡ Lanciata in corso...";
   if (altimeterEnabled) sendEspCommand("ALT_ZERO");
+  if (typeof startAutoVideoRecording === "function") startAutoVideoRecording();
 
   activeNodes.forEach(id => {
     sendEspCommand(`LED:${id}:G`);
@@ -775,10 +768,13 @@ function handleFlyingStartReset() {
   triggeredHolds.clear();
   renderSplitsTable();
 
+  if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(false, 0);
+
   document.getElementById("main-clock").textContent = "00.000";
   document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🔄 Reset! Piede OK: stacca per ripartire</span>`;
   playBeep(520, 0.1);
 }
+
 
 function handlePlateTopHit(exactTotalSec) {
   if (!isRunning) return;
@@ -1160,12 +1156,16 @@ function stopSession(completed, isSlipPenalty = false) {
   document.getElementById("btn-start").classList.remove("hidden");
   document.getElementById("running-controls").classList.add("hidden");
 
+  const finalTime = parseFloat(document.getElementById("main-clock").textContent);
+
+  if (typeof stopAutoVideoRecording === "function") {
+    stopAutoVideoRecording(completed && splits.length > 0, finalTime);
+  }
+
   if (currentMode === "speed" && speedSubMode === "sector_rep") {
     document.getElementById("save-panel").classList.add("hidden");
     return;
   }
-
-  const finalTime = parseFloat(document.getElementById("main-clock").textContent);
 
   if (completed && splits.length > 0) {
     playBeep(isSlipPenalty ? 250 : 980, 0.4);
@@ -1194,6 +1194,7 @@ function stopSession(completed, isSlipPenalty = false) {
     if (liveBpm > 0) startHeartRateRecovery(liveBpm);
   }
 }
+
 
 
 function startHeartRateRecovery(peakBpm) {
@@ -2909,3 +2910,329 @@ function renderTelemetryChart() {
   });
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
+
+
+// === INIZIO SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===
+let videoStream = null;
+let mediaRecorder = null;
+let recordedChunks = new Array();
+let shouldSaveCurrentVideo = false;
+let pendingVideoFinalTime = 0;
+let sessionVideos = new Array(); // { id, title, url, blob, ext }
+
+const toggleAutoVideoEl = document.getElementById("toggle-auto-video");
+const pipBoxEl = document.getElementById("pip-camera-box");
+const pipVideoEl = document.getElementById("pip-video-preview");
+const btnTogglePipEl = document.getElementById("btn-toggle-pip");
+
+if (toggleAutoVideoEl) {
+  toggleAutoVideoEl.addEventListener("change", async (e) => {
+    if (e.target.checked) {
+      try {
+        videoStream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 60, max: 60 }
+          },
+          audio: false
+        });
+        if (pipVideoEl) pipVideoEl.srcObject = videoStream;
+        if (pipBoxEl) pipBoxEl.classList.remove("hidden");
+        if (btnTogglePipEl) btnTogglePipEl.classList.remove("hidden");
+      } catch (err) {
+        e.target.checked = false;
+        alert("Impossibile avviare la fotocamera: " + err.message);
+      }
+    } else {
+      if (videoStream) {
+        videoStream.getTracks().forEach(t => t.stop());
+        videoStream = null;
+      }
+      if (pipVideoEl) pipVideoEl.srcObject = null;
+      if (pipBoxEl) pipBoxEl.classList.add("hidden");
+      if (btnTogglePipEl) btnTogglePipEl.classList.add("hidden");
+    }
+  });
+}
+
+if (btnTogglePipEl) {
+  btnTogglePipEl.addEventListener("click", () => {
+    if (pipBoxEl) pipBoxEl.classList.toggle("hidden");
+  });
+}
+
+function startAutoVideoRecording() {
+  if (!toggleAutoVideoEl || !toggleAutoVideoEl.checked || !videoStream) return;
+  if (mediaRecorder && mediaRecorder.state === "recording") return;
+
+  recordedChunks = new Array();
+  shouldSaveCurrentVideo = false;
+
+  let options = { mimeType: "video/webm;codecs=vp8", videoBitsPerSecond: 2500000 };
+  if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+    options = { videoBitsPerSecond: 2500000 };
+  }
+
+  try {
+    mediaRecorder = new MediaRecorder(videoStream, options);
+  } catch (e) {
+    mediaRecorder = new MediaRecorder(videoStream);
+  }
+
+  mediaRecorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+  };
+
+  mediaRecorder.onstop = () => {
+    const recBadge = document.getElementById("rec-live-badge");
+    if (recBadge) recBadge.classList.add("hidden");
+
+    if (!shouldSaveCurrentVideo || recordedChunks.length === 0) {
+      recordedChunks = new Array();
+      return;
+    }
+
+    const mimeType = mediaRecorder.mimeType || "video/webm";
+    const ext = mimeType.includes("mp4") ? "mp4" : "webm";
+    const blob = new Blob(recordedChunks, { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const athName = currentAthlete ? currentAthlete.name : "Atleta";
+    const timeLabel = pendingVideoFinalTime > 0 ? pendingVideoFinalTime.toFixed(3) + "s" : "Clip";
+
+    addVideoToSessionLibrary(`${athName} — ${timeLabel}`, url, blob, ext);
+    recordedChunks = new Array();
+  };
+
+  mediaRecorder.start(250);
+  const recBadge = document.getElementById("rec-live-badge");
+  if (recBadge) recBadge.classList.remove("hidden");
+}
+
+function stopAutoVideoRecording(saveClip, finalTimeSec) {
+  if (!mediaRecorder || mediaRecorder.state !== "recording") return;
+  shouldSaveCurrentVideo = saveClip;
+  pendingVideoFinalTime = finalTimeSec || 0;
+  mediaRecorder.stop();
+}
+
+function addVideoToSessionLibrary(title, url, blob, ext) {
+  if (sessionVideos.length >= 8) {
+    const removed = sessionVideos.pop();
+    if (removed && removed.url) URL.revokeObjectURL(removed.url);
+  }
+
+  const clip = {
+    id: "vid_" + Date.now() + "_" + Math.floor(Math.random() * 100),
+    title,
+    url,
+    blob,
+    ext
+  };
+  sessionVideos.unshift(clip);
+  renderVideoLibraryAndSelectors();
+}
+function renderVideoLibraryAndSelectors() {
+  const listEl = document.getElementById("video-library-list");
+  const selA = document.getElementById("select-video-a");
+  const selB = document.getElementById("select-video-b");
+  if (!listEl || !selA || !selB) return;
+
+  const prevA = selA.value;
+  const prevB = selB.value;
+
+  const optionsHtml = sessionVideos.map(v => `<option value="${v.id}">${v.title}</option>`).join("");
+  selA.innerHTML = `<option value="">-- Video A (Sinistra) --</option>` + optionsHtml;
+  selB.innerHTML = `<option value="">-- Video B (Destra) --</option>` + optionsHtml;
+
+  if (sessionVideos.some(v => v.id === prevA)) selA.value = prevA;
+  else if (sessionVideos.length >= 1) {
+    selA.value = sessionVideos[0].id;
+    loadVideoIntoPlayer("A", sessionVideos[0].id);
+  }
+
+  if (sessionVideos.some(v => v.id === prevB)) selB.value = prevB;
+  else if (sessionVideos.length >= 2) {
+    selB.value = sessionVideos[1].id;
+    loadVideoIntoPlayer("B", sessionVideos[1].id);
+  }
+
+  if (sessionVideos.length === 0) {
+    listEl.innerHTML = `<p class="empty-msg">Nessun video registrato. Attiva "🎥 Video Auto" nella scheda Allenamento.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = sessionVideos.map(v => `
+    <div class="history-item">
+      <span><strong>🎬 ${v.title}</strong></span>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-small btn-primary" onclick="loadVideoIntoPlayer('A', '${v.id}')">A</button>
+        <button class="btn btn-small btn-warning" style="color:#0f172a;" onclick="loadVideoIntoPlayer('B', '${v.id}')">B</button>
+        <a href="${v.url}" download="${v.title.replace(/[^a-zA-Z0-9_-]/g, "_")}.${v.ext}" class="btn btn-small btn-secondary" style="text-decoration:none;">⬇️</a>
+      </div>
+    </div>
+  `).join("");
+}
+
+window.loadVideoIntoPlayer = (slot, vidId) => {
+  const clip = sessionVideos.find(v => v.id === vidId);
+  const player = document.getElementById(slot === "A" ? "player-video-a" : "player-video-b");
+  const sel = document.getElementById(slot === "A" ? "select-video-a" : "select-video-b");
+  if (!player) return;
+
+  if (sel && sel.value !== vidId) sel.value = vidId;
+  if (!clip) {
+    player.removeAttribute("src");
+    player.load();
+    return;
+  }
+  player.src = clip.url;
+  player.playbackRate = currentVideoPlaybackRate;
+  player.load();
+};
+
+const selVidA = document.getElementById("select-video-a");
+if (selVidA) selVidA.addEventListener("change", (e) => loadVideoIntoPlayer("A", e.target.value));
+const selVidB = document.getElementById("select-video-b");
+if (selVidB) selVidB.addEventListener("change", (e) => loadVideoIntoPlayer("B", e.target.value));
+
+const uploadVidEl = document.getElementById("input-upload-video");
+if (uploadVidEl) {
+  uploadVidEl.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const ext = file.name.split(".").pop() || "mp4";
+    addVideoToSessionLibrary(file.name.replace(/\.[^/.]+$/, ""), url, file, ext);
+    e.target.value = "";
+  });
+}
+
+const clearVidsBtn = document.getElementById("btn-clear-videos");
+if (clearVidsBtn) {
+  clearVidsBtn.addEventListener("click", () => {
+    if (!confirm("Svuotare tutte le clip video della sessione?")) return;
+    sessionVideos.forEach(v => { if (v.url) URL.revokeObjectURL(v.url); });
+    sessionVideos = new Array();
+    loadVideoIntoPlayer("A", "");
+    loadVideoIntoPlayer("B", "");
+    renderVideoLibraryAndSelectors();
+  });
+}
+
+// Controlli Riproduzione, Blocco Sincronia, Fotogramma e Slow-Motion
+let isVideoSyncLocked = true;
+let currentVideoPlaybackRate = 1.0;
+
+const playerA = document.getElementById("player-video-a");
+const playerB = document.getElementById("player-video-b");
+const seekA = document.getElementById("seek-video-a");
+const seekB = document.getElementById("seek-video-b");
+const timeTagA = document.getElementById("time-video-a");
+const timeTagB = document.getElementById("time-video-b");
+
+function bindVideoScrubber(player, seekEl, timeTagEl) {
+  if (!player || !seekEl) return;
+  player.addEventListener("loadedmetadata", () => {
+    seekEl.max = player.duration || 10;
+    seekEl.value = 0;
+    if (timeTagEl) timeTagEl.textContent = "0.00s";
+  });
+  player.addEventListener("timeupdate", () => {
+    if (!seekEl.dataset.dragging) {
+      seekEl.value = player.currentTime;
+    }
+    if (timeTagEl) timeTagEl.textContent = player.currentTime.toFixed(2) + "s";
+  });
+  seekEl.addEventListener("input", () => {
+    seekEl.dataset.dragging = "1";
+    const prevTime = player.currentTime;
+    const newTime = parseFloat(seekEl.value);
+    const delta = newTime - prevTime;
+    player.currentTime = newTime;
+    if (timeTagEl) timeTagEl.textContent = newTime.toFixed(2) + "s";
+
+    // Se la sincronia è bloccata (🔗), sposta insieme anche l'altro video dello stesso intervallo
+    if (isVideoSyncLocked) {
+      const otherPlayer = (player === playerA) ? playerB : playerA;
+      if (otherPlayer && otherPlayer.src && !isNaN(otherPlayer.duration)) {
+        otherPlayer.currentTime = Math.max(0, Math.min(otherPlayer.duration, otherPlayer.currentTime + delta));
+      }
+    }
+  });
+  seekEl.addEventListener("change", () => {
+    delete seekEl.dataset.dragging;
+  });
+}
+
+bindVideoScrubber(playerA, seekA, timeTagA);
+bindVideoScrubber(playerB, seekB, timeTagB);
+
+const btnLockEl = document.getElementById("btn-video-lock");
+if (btnLockEl) {
+  btnLockEl.addEventListener("click", () => {
+    isVideoSyncLocked = !isVideoSyncLocked;
+    if (isVideoSyncLocked) {
+      btnLockEl.textContent = "🔗 Sincronizzati (Insieme)";
+      btnLockEl.classList.remove("btn-secondary");
+      btnLockEl.classList.add("btn-primary");
+    } else {
+      btnLockEl.textContent = "🔓 Sbloccati (Allinea Start)";
+      btnLockEl.classList.remove("btn-primary");
+      btnLockEl.classList.add("btn-secondary");
+    }
+  });
+}
+
+const btnPlayPauseEl = document.getElementById("btn-video-play-pause");
+if (btnPlayPauseEl) {
+  btnPlayPauseEl.addEventListener("click", () => {
+    const isAnyPlaying = (playerA && !playerA.paused) || (playerB && !playerB.paused);
+    if (isAnyPlaying) {
+      if (playerA) playerA.pause();
+      if (playerB) playerB.pause();
+    } else {
+      if (playerA && playerA.src) {
+        playerA.playbackRate = currentVideoPlaybackRate;
+        playerA.play().catch(() => {});
+      }
+      if (playerB && playerB.src && isVideoSyncLocked) {
+        playerB.playbackRate = currentVideoPlaybackRate;
+        playerB.play().catch(() => {});
+      }
+    }
+  });
+}
+
+function stepVideoFrames(deltaSec) {
+  if (playerA) playerA.pause();
+  if (playerB) playerB.pause();
+  if (playerA && playerA.src) {
+    playerA.currentTime = Math.max(0, Math.min(playerA.duration || 999, playerA.currentTime + deltaSec));
+  }
+  if (playerB && playerB.src && isVideoSyncLocked) {
+    playerB.currentTime = Math.max(0, Math.min(playerB.duration || 999, playerB.currentTime + deltaSec));
+  }
+}
+
+const btnFrameBackEl = document.getElementById("btn-frame-back");
+if (btnFrameBackEl) btnFrameBackEl.addEventListener("click", () => stepVideoFrames(-0.033));
+const btnFrameFwdEl = document.getElementById("btn-frame-fwd");
+if (btnFrameFwdEl) btnFrameFwdEl.addEventListener("click", () => stepVideoFrames(0.033));
+
+document.querySelectorAll(".speed-rate-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    currentVideoPlaybackRate = parseFloat(btn.dataset.rate) || 1.0;
+    document.querySelectorAll(".speed-rate-btn").forEach(b => {
+      b.classList.remove("btn-primary");
+      b.classList.add("btn-secondary");
+    });
+    btn.classList.remove("btn-secondary");
+    btn.classList.add("btn-primary");
+
+    if (playerA) playerA.playbackRate = currentVideoPlaybackRate;
+    if (playerB) playerB.playbackRate = currentVideoPlaybackRate;
+  });
+});
+// === FINE SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===

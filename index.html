@@ -89,15 +89,33 @@
         <button id="mode-react-btn" class="mode-btn">⚡ Reattività</button>
       </div>
 
+      <!-- BARRA RAPIDA VIDEO AUTO + MINI ANTEPRIMA INQUADRATURA -->
+      <div class="video-quick-bar">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <label class="toggle-switch">
+            <input type="checkbox" id="toggle-auto-video" />
+            <span class="slider"></span>
+          </label>
+          <span style="font-size:0.85rem; font-weight:700;">🎥 Video Auto (720p)</span>
+          <span id="rec-live-badge" class="rec-badge hidden">● REC</span>
+        </div>
+        <button id="btn-toggle-pip" class="btn btn-small btn-secondary hidden" style="padding:4px 8px; font-size:0.75rem;">👁️ Inquadratura</button>
+      </div>
+
+      <!-- Mini Riquadro Anteprima Live per controllare l'inquadratura del treppiede -->
+      <div id="pip-camera-box" class="pip-box hidden">
+        <video id="pip-video-preview" autoplay playsinline muted></video>
+        <span class="pip-hint">Inquadratura Live (720p)</span>
+      </div>
+
       <!-- PANNELLO RIPETIZIONE SETTORE (Visibile SOLO in modalità Rip. Settore) -->
       <div id="sector-rep-panel" class="card hidden">
         <div class="card-header">
-          <h3>🎯 Ripetizione Settore (BMP581)</h3>
+          <h3>🎯 Ripetizione Settore (BMP581 / Laser)</h3>
           <button id="btn-clear-sector-reps" class="btn btn-small btn-secondary">🔄 Azzera</button>
         </div>
 
         <div class="sector-rep-layout">
-          <!-- Foto parete più grande con solo 2 righe sottili senza testo -->
           <div class="sector-wall-box" id="sector-wall-interactive">
             <img src="parete.png?v=2" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='parete.jpg';}else if(this.dataset.t==1){this.dataset.t=2;this.src='parete.jpeg';}" alt="Parete" class="wall-photo" />
             <div id="drag-line-end" class="thin-sector-line end" style="bottom: 65%;"></div>
@@ -105,7 +123,6 @@
           </div>
 
           <div class="sector-rep-table-box">
-            <!-- Inserimento numerico quote per atleta -->
             <div style="background:var(--bg-dark); padding:8px; border-radius:8px; margin-bottom:8px;">
               <div class="form-row" style="margin-bottom:6px;">
                 <span style="font-size:0.75rem; color:#facc15; font-weight:700; flex:1;">🟡 Riga 1 (m):</span>
@@ -195,7 +212,7 @@
         </div>
       </div>
 
-      <!-- Griglia pulsanti laser (Nascosta automaticamente quando tutti i pulsanti sono disattivati) -->
+      <!-- Griglia pulsanti laser -->
       <div class="nodes-grid hidden" id="nodes-status-grid"></div>
 
       <!-- Pulsanti Avvio, Stop e Penalità Scivolata -->
@@ -539,17 +556,92 @@
     </main>
     <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI A MENU A TENDINA === -->
 
+    <!-- === INIZIO SEZIONE 6B: VISTA ANALISI VIDEO (COACH'S EYE) === -->
+    <main id="tab-video" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h3>🎬 Studio Confronto Video (720p)</h3>
+          <label class="btn btn-small btn-secondary" style="margin:0; cursor:pointer;">
+            📁 Carica Clip
+            <input type="file" id="input-upload-video" accept="video/*" style="display:none;" />
+          </label>
+        </div>
 
+        <!-- Selettori Video A (Sinistra) e Video B (Destra) -->
+        <div class="form-row" style="margin-bottom:8px;">
+          <select id="select-video-a" style="flex:1; padding:8px; font-size:0.82rem;">
+            <option value="">-- Video A (Sinistra) --</option>
+          </select>
+          <select id="select-video-b" style="flex:1; padding:8px; font-size:0.82rem;">
+            <option value="">-- Video B (Destra) --</option>
+          </select>
+        </div>
 
+        <!-- Player Affiancati Video A vs Video B -->
+        <div class="video-compare-grid">
+          <div class="video-slot">
+            <div class="video-slot-label" style="color:#38bdf8;">VIDEO A</div>
+            <video id="player-video-a" playsinline muted></video>
+            <div class="video-scrubber-box">
+              <span id="time-video-a" class="video-time-tag">0.00s</span>
+              <input type="range" id="seek-video-a" min="0" max="100" step="0.01" value="0" />
+            </div>
+          </div>
 
-    <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 4 SCHEDE === -->
+          <div class="video-slot">
+            <div class="video-slot-label" style="color:#facc15;">VIDEO B</div>
+            <video id="player-video-b" playsinline muted></video>
+            <div class="video-scrubber-box">
+              <span id="time-video-b" class="video-time-tag">0.00s</span>
+              <input type="range" id="seek-video-b" min="0" max="100" step="0.01" value="0" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Barra Controlli Coach's Eye: Blocco Sincronia, Play/Pausa, Frame Step e Slow-Motion -->
+        <div style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-top:10px;">
+          <div class="form-row" style="margin-bottom:8px;">
+            <button id="btn-video-lock" class="btn btn-small btn-primary" style="flex:1;">🔗 Sincronizzati (Insieme)</button>
+            <button id="btn-video-play-pause" class="btn btn-small btn-success" style="flex:1;">▶️ PLAY / PAUSA</button>
+          </div>
+
+          <div class="form-row" style="margin-bottom:8px;">
+            <button id="btn-frame-back" class="btn btn-small btn-secondary" style="flex:1;">⏪ -1 Frame</button>
+            <button id="btn-frame-fwd" class="btn btn-small btn-secondary" style="flex:1;">⏩ +1 Frame</button>
+          </div>
+
+          <div class="form-row">
+            <span style="font-size:0.8rem; font-weight:700; color:var(--text-muted);">Velocità Slow-Mo:</span>
+            <button class="btn btn-small btn-secondary speed-rate-btn" data-rate="0.25" style="flex:1; padding:6px;">0.25x</button>
+            <button class="btn btn-small btn-secondary speed-rate-btn" data-rate="0.5" style="flex:1; padding:6px;">0.5x</button>
+            <button class="btn btn-small btn-primary speed-rate-btn active-rate" data-rate="1" style="flex:1; padding:6px;">1.0x</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lista Video Registrati nella Sessione (con tasto Scarica sul Telefono) -->
+      <div class="card">
+        <div class="card-header">
+          <h3>🎞️ Clip Registrati (Sessione)</h3>
+          <button id="btn-clear-videos" class="btn btn-small btn-danger">🗑️ Svuota</button>
+        </div>
+        <p class="hint">I video restano in memoria locale (max 8 clip). Premi ⬇️ per salvarli nella galleria del telefono:</p>
+        <div id="video-library-list">
+          <p class="empty-msg">Nessun video registrato. Attiva "🎥 Video Auto" nella scheda Allenamento.</p>
+        </div>
+      </div>
+    </main>
+    <!-- === FINE SEZIONE 6B: VISTA ANALISI VIDEO (COACH'S EYE) === -->
+
+    <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 5 SCHEDE === -->
     <nav class="bottom-nav">
-      <button class="nav-btn active" data-tab="tab-timer">⏱️ Allenamento</button>
+      <button class="nav-btn active" data-tab="tab-timer">⏱️ Allenam.</button>
       <button class="nav-btn" data-tab="tab-races">🏆 Gare</button>
       <button class="nav-btn" data-tab="tab-analysis">📈 Analisi</button>
-      <button class="nav-btn" data-tab="tab-settings">⚙️ Impostazioni</button>
+      <button class="nav-btn" data-tab="tab-video">🎬 Video</button>
+      <button class="nav-btn" data-tab="tab-settings">⚙️ Impost.</button>
     </nav>
-    <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 4 SCHEDE === -->
+    <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 5 SCHEDE === -->
 
 
    <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->
