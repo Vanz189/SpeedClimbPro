@@ -665,7 +665,6 @@ async function runOfficialIfscStartSequence(withPlates) {
 
   isRunning = true;
   startTime = performance.now();
-  document.getElementById("pb-diff").textContent = "In corso...";
 
   if (altimeterEnabled) sendEspCommand("ALT_ZERO");
 
@@ -674,11 +673,23 @@ async function runOfficialIfscStartSequence(withPlates) {
       sendEspCommand(`LED:${id}:G`);
       setNodeVisual(id, "lit-green");
     });
-    timerInterval = setInterval(updateStandardClock, 16);
+
+    // In Ripetizione Settore il cronometro resta fermo a 00.000 finché non tocchi il 1° pulsante!
+    if (speedSubMode === "sector_rep") {
+      document.getElementById("main-clock").textContent = "00.000";
+      document.getElementById("pb-diff").innerHTML = altimeterEnabled
+        ? `<span style="color:#38bdf8">📡 BMP581 attivo: sali e premi STOP in cima</span>`
+        : `<span style="color:#facc15">⏳ Tocca il 1° pulsante (Riga 1) per avviare il tempo...</span>`;
+    } else {
+      document.getElementById("pb-diff").textContent = "In corso...";
+      timerInterval = setInterval(updateStandardClock, 16);
+    }
   } else {
+    document.getElementById("pb-diff").textContent = "In corso...";
     startReactionGame();
   }
 }
+
 // Eventi ricevuti dal Master per le Piastre Start & Top
 function handleFalseStartFromPlate(reactSec) {
   officialBeepAbort = true;
@@ -869,32 +880,37 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     // MODALITÀ RIPETIZIONE SETTORE CON 2 PULSANTI LASER (QUANDO BMP581 È DISATTIVATO)
     if (speedSubMode === "sector_rep" && !altimeterEnabled && activeNodes.length >= 2) {
       if (splits.length === 0) {
+        // 1° PULSANTE TOCCATO (RIGA 1): AVVIA ORA IL CRONOMETRO DA ZERO!
+        startTime = performance.now();
+        clearInterval(timerInterval);
+        timerInterval = setInterval(updateStandardClock, 16);
+
         splits.push({
           index: 1,
           label: `🟡 Riga 1 (Pulsante P${nodeId})`,
-          timeSec: nowSec,
+          timeSec: 0,
           deltaSec: 0,
           bpm: liveBpm
         });
-        renderSplitsTable();
-        document.getElementById("pb-diff").innerHTML = `<span style="color:#facc15">⏱️ Riga 1 toccata (P${nodeId}): vai alla Riga 2!</span>`;
+        document.getElementById("pb-diff").innerHTML = `<span style="color:#22c55e">⏱️ Tempo avviato da P${nodeId}! Vai al 2° pulsante...</span>`;
       } else if (splits.length === 1) {
-        const tStart = splits[0].timeSec;
-        const sectorDuration = parseFloat(Math.max(0.001, nowSec - tStart).toFixed(3));
+        // 2° PULSANTE TOCCATO (RIGA 2): FERMA IL CRONOMETRO E REGISTRA IL TENTATIVO!
+        clearInterval(timerInterval);
+        const sectorDuration = parseFloat(Math.max(0.001, (performance.now() - startTime) / 1000).toFixed(3));
+
         splits.push({
           index: 2,
           label: `🟢 Riga 2 (Pulsante P${nodeId})`,
-          timeSec: nowSec,
+          timeSec: sectorDuration,
           deltaSec: sectorDuration,
           bpm: liveBpm
         });
-        renderSplitsTable();
 
         const distM = Math.max(0.1, activeSectorEndM - activeSectorStartM);
         const avgSpeedMs = distM / sectorDuration;
 
         document.getElementById("main-clock").textContent = sectorDuration.toFixed(3);
-        document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎯 Tratto P${nodeId}: ${sectorDuration.toFixed(3)}s (${avgSpeedMs.toFixed(2)} m/s)</span>`;
+        document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎯 Tratto completato: ${sectorDuration.toFixed(3)}s (${avgSpeedMs.toFixed(2)} m/s)</span>`;
 
         if (typeof sectorRepHistory !== "undefined" && typeof renderSectorRepsTable === "function") {
           sectorRepHistory.push({
@@ -905,9 +921,7 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
           renderSectorRepsTable();
         }
 
-        // Chiude il tentativo senza aprire il pannello di salvataggio salita intera
         isRunning = false;
-        clearInterval(timerInterval);
         sendEspCommand("ALL_OFF");
         document.getElementById("btn-start").classList.remove("hidden");
         document.getElementById("running-controls").classList.add("hidden");
@@ -934,6 +948,7 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     handleReactionHit(nodeId, nowSec);
   }
 }
+
 
 function checkAltimeterHolds(alt) {
   const nowSec = (performance.now() - startTime) / 1000;
