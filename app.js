@@ -876,10 +876,11 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     // MODALITÀ RIPETIZIONE SETTORE CON 2 PULSANTI LASER (QUANDO BMP581 È DISATTIVATO)
     if (speedSubMode === "sector_rep" && !altimeterEnabled && activeNodes.length >= 2) {
       if (splits.length === 0) {
-        // 1° PULSANTE TOCCATO (RIGA 1): AVVIA ORA IL CRONOMETRO DA ZERO!
+        // 1° PULSANTE TOCCATO (RIGA 1): AVVIA ORA CRONOMETRO + VIDEO!
         startTime = performance.now();
         clearInterval(timerInterval);
         timerInterval = setInterval(updateStandardClock, 16);
+        if (typeof startAutoVideoRecording === "function") startAutoVideoRecording();
 
         splits.push({
           index: 1,
@@ -890,9 +891,13 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
         });
         document.getElementById("pb-diff").innerHTML = `<span style="color:#22c55e">⏱️ Tempo avviato da P${nodeId}! Vai al 2° pulsante...</span>`;
       } else if (splits.length === 1) {
-        // 2° PULSANTE TOCCATO (RIGA 2): FERMA IL CRONOMETRO E REGISTRA IL TENTATIVO!
+        // 2° PULSANTE TOCCATO (RIGA 2): FERMA CRONOMETRO + VIDEO E SALVA IL TENTATIVO!
         clearInterval(timerInterval);
         const sectorDuration = parseFloat(Math.max(0.001, (performance.now() - startTime) / 1000).toFixed(3));
+
+        if (typeof stopAutoVideoRecording === "function") {
+          stopAutoVideoRecording(true, sectorDuration);
+        }
 
         splits.push({
           index: 2,
@@ -944,6 +949,7 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     handleReactionHit(nodeId, nowSec);
   }
 }
+
 
 
 function checkAltimeterHolds(alt) {
@@ -1156,15 +1162,19 @@ function stopSession(completed, isSlipPenalty = false) {
   document.getElementById("btn-start").classList.remove("hidden");
   document.getElementById("running-controls").classList.add("hidden");
 
+  if (currentMode === "speed" && speedSubMode === "sector_rep") {
+    document.getElementById("save-panel").classList.add("hidden");
+    // Se si preme STOP manuale senza aver completato i 2 pulsanti e senza BMP581, scarta la clip
+    if (!altimeterEnabled && typeof stopAutoVideoRecording === "function") {
+      stopAutoVideoRecording(false, 0);
+    }
+    return;
+  }
+
   const finalTime = parseFloat(document.getElementById("main-clock").textContent);
 
   if (typeof stopAutoVideoRecording === "function") {
     stopAutoVideoRecording(completed && splits.length > 0, finalTime);
-  }
-
-  if (currentMode === "speed" && speedSubMode === "sector_rep") {
-    document.getElementById("save-panel").classList.add("hidden");
-    return;
   }
 
   if (completed && splits.length > 0) {
@@ -1194,6 +1204,7 @@ function stopSession(completed, isSlipPenalty = false) {
     if (liveBpm > 0) startHeartRateRecovery(liveBpm);
   }
 }
+
 
 
 
@@ -2918,7 +2929,7 @@ let mediaRecorder = null;
 let recordedChunks = new Array();
 let shouldSaveCurrentVideo = false;
 let pendingVideoFinalTime = 0;
-let sessionVideos = new Array(); // { id, title, url, blob, ext }
+let sessionVideos = new Array();
 
 const toggleAutoVideoEl = document.getElementById("toggle-auto-video");
 const pipBoxEl = document.getElementById("pip-camera-box");
@@ -3033,6 +3044,7 @@ function addVideoToSessionLibrary(title, url, blob, ext) {
   sessionVideos.unshift(clip);
   renderVideoLibraryAndSelectors();
 }
+
 function renderVideoLibraryAndSelectors() {
   const listEl = document.getElementById("video-library-list");
   const selA = document.getElementById("select-video-a");
@@ -3074,7 +3086,6 @@ function renderVideoLibraryAndSelectors() {
     </div>
   `).join("");
 }
-
 window.loadVideoIntoPlayer = (slot, vidId) => {
   const clip = sessionVideos.find(v => v.id === vidId);
   const player = document.getElementById(slot === "A" ? "player-video-a" : "player-video-b");
@@ -3082,6 +3093,7 @@ window.loadVideoIntoPlayer = (slot, vidId) => {
   if (!player) return;
 
   if (sel && sel.value !== vidId) sel.value = vidId;
+  resetVideoZoomPan(slot);
   if (!clip) {
     player.removeAttribute("src");
     player.load();
@@ -3121,7 +3133,70 @@ if (clearVidsBtn) {
   });
 }
 
-// Controlli Riproduzione, Blocco Sincronia, Fotogramma e Slow-Motion
+// --- ZOOM (1x / 2x / 3x) E PAN (TRASCINAMENTO INQUADRATURA ZOOMATA) ---
+const videoZoomState = {
+  A: { scale: 1, x: 0, y: 0 },
+  B: { scale: 1, x: 0, y: 0 }
+};
+
+function applyVideoTransform(slot) {
+  const player = document.getElementById(slot === "A" ? "player-video-a" : "player-video-b");
+  const st = videoZoomState[slot];
+  if (!player || !st) return;
+  player.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.scale})`;
+}
+
+function resetVideoZoomPan(slot) {
+  videoZoomState[slot] = { scale: 1, x: 0, y: 0 };
+  const btn = document.getElementById(slot === "A" ? "btn-zoom-a" : "btn-zoom-b");
+  if (btn) btn.textContent = "🔍 1x";
+  applyVideoTransform(slot);
+}
+
+function setupVideoZoomAndPan(slot) {
+  const btn = document.getElementById(slot === "A" ? "btn-zoom-a" : "btn-zoom-b");
+  const viewport = document.getElementById(slot === "A" ? "viewport-video-a" : "viewport-video-b");
+  if (!btn || !viewport) return;
+
+  btn.addEventListener("click", () => {
+    const st = videoZoomState[slot];
+    if (st.scale === 1) st.scale = 2;
+    else if (st.scale === 2) st.scale = 3;
+    else {
+      st.scale = 1;
+      st.x = 0;
+      st.y = 0;
+    }
+    btn.textContent = `🔍 ${st.scale}x`;
+    applyVideoTransform(slot);
+  });
+
+  let isPanning = false;
+  let startX = 0, startY = 0;
+
+  viewport.addEventListener("pointerdown", (e) => {
+    if (videoZoomState[slot].scale <= 1) return;
+    isPanning = true;
+    startX = e.clientX - videoZoomState[slot].x;
+    startY = e.clientY - videoZoomState[slot].y;
+    viewport.setPointerCapture(e.pointerId);
+  });
+
+  viewport.addEventListener("pointermove", (e) => {
+    if (!isPanning) return;
+    const st = videoZoomState[slot];
+    const maxOffset = (st.scale - 1) * 90;
+    st.x = Math.max(-maxOffset, Math.min(maxOffset, e.clientX - startX));
+    st.y = Math.max(-maxOffset * 1.4, Math.min(maxOffset * 1.4, e.clientY - startY));
+    applyVideoTransform(slot);
+  });
+
+  viewport.addEventListener("pointerup", () => { isPanning = false; });
+}
+
+setupVideoZoomAndPan("A");
+setupVideoZoomAndPan("B");
+// --- SCRUBBING FLUIDO SENZA SCATTI (requestAnimationFrame + Throttled Seek) ---
 let isVideoSyncLocked = true;
 let currentVideoPlaybackRate = 1.0;
 
@@ -3131,6 +3206,21 @@ const seekA = document.getElementById("seek-video-a");
 const seekB = document.getElementById("seek-video-b");
 const timeTagA = document.getElementById("time-video-a");
 const timeTagB = document.getElementById("time-video-b");
+
+function smoothSeekPlayer(player, targetTime) {
+  if (!player || !player.src || isNaN(player.duration)) return;
+  const clamped = Math.max(0, Math.min(player.duration, targetTime));
+  player._pendingSeekTime = clamped;
+  if (player._seekRafScheduled) return;
+
+  player._seekRafScheduled = true;
+  requestAnimationFrame(() => {
+    player._seekRafScheduled = false;
+    if (!player.seeking && player._pendingSeekTime !== undefined) {
+      player.currentTime = player._pendingSeekTime;
+    }
+  });
+}
 
 function bindVideoScrubber(player, seekEl, timeTagEl) {
   if (!player || !seekEl) return;
@@ -3145,19 +3235,26 @@ function bindVideoScrubber(player, seekEl, timeTagEl) {
     }
     if (timeTagEl) timeTagEl.textContent = player.currentTime.toFixed(2) + "s";
   });
+  player.addEventListener("seeked", () => {
+    if (player._pendingSeekTime !== undefined && Math.abs(player.currentTime - player._pendingSeekTime) > 0.02) {
+      player.currentTime = player._pendingSeekTime;
+    }
+  });
   seekEl.addEventListener("input", () => {
     seekEl.dataset.dragging = "1";
-    const prevTime = player.currentTime;
+    player.pause();
+    const prevTime = player._pendingSeekTime !== undefined ? player._pendingSeekTime : player.currentTime;
     const newTime = parseFloat(seekEl.value);
     const delta = newTime - prevTime;
-    player.currentTime = newTime;
+    smoothSeekPlayer(player, newTime);
     if (timeTagEl) timeTagEl.textContent = newTime.toFixed(2) + "s";
 
-    // Se la sincronia è bloccata (🔗), sposta insieme anche l'altro video dello stesso intervallo
     if (isVideoSyncLocked) {
       const otherPlayer = (player === playerA) ? playerB : playerA;
       if (otherPlayer && otherPlayer.src && !isNaN(otherPlayer.duration)) {
-        otherPlayer.currentTime = Math.max(0, Math.min(otherPlayer.duration, otherPlayer.currentTime + delta));
+        otherPlayer.pause();
+        const otherBase = otherPlayer._pendingSeekTime !== undefined ? otherPlayer._pendingSeekTime : otherPlayer.currentTime;
+        smoothSeekPlayer(otherPlayer, otherBase + delta);
       }
     }
   });
@@ -3168,6 +3265,45 @@ function bindVideoScrubber(player, seekEl, timeTagEl) {
 
 bindVideoScrubber(playerA, seekA, timeTagA);
 bindVideoScrubber(playerB, seekB, timeTagB);
+
+// --- SELETTORE A ROTAZIONE DI PRECISIONE (JOG WHEEL) ---
+const jogTrack = document.getElementById("video-jog-wheel");
+const jogRidges = document.getElementById("jog-wheel-ridges");
+
+if (jogTrack) {
+  let isJogging = false;
+  let lastJogX = 0;
+  let ridgeOffset = 0;
+
+  jogTrack.addEventListener("pointerdown", (e) => {
+    isJogging = true;
+    lastJogX = e.clientX;
+    if (playerA) playerA.pause();
+    if (playerB) playerB.pause();
+    jogTrack.setPointerCapture(e.pointerId);
+  });
+
+  jogTrack.addEventListener("pointermove", (e) => {
+    if (!isJogging) return;
+    const dx = e.clientX - lastJogX;
+    lastJogX = e.clientX;
+
+    ridgeOffset = (ridgeOffset + dx) % 40;
+    if (jogRidges) jogRidges.style.transform = `translateX(${ridgeOffset}px)`;
+
+    const dt = dx * 0.004;
+    if (playerA && playerA.src && !isNaN(playerA.duration)) {
+      const baseA = playerA._pendingSeekTime !== undefined ? playerA._pendingSeekTime : playerA.currentTime;
+      smoothSeekPlayer(playerA, baseA + dt);
+    }
+    if (playerB && playerB.src && !isNaN(playerB.duration) && isVideoSyncLocked) {
+      const baseB = playerB._pendingSeekTime !== undefined ? playerB._pendingSeekTime : playerB.currentTime;
+      smoothSeekPlayer(playerB, baseB + dt);
+    }
+  });
+
+  jogTrack.addEventListener("pointerup", () => { isJogging = false; });
+}
 
 const btnLockEl = document.getElementById("btn-video-lock");
 if (btnLockEl) {
@@ -3193,6 +3329,8 @@ if (btnPlayPauseEl) {
       if (playerA) playerA.pause();
       if (playerB) playerB.pause();
     } else {
+      if (playerA) delete playerA._pendingSeekTime;
+      if (playerB) delete playerB._pendingSeekTime;
       if (playerA && playerA.src) {
         playerA.playbackRate = currentVideoPlaybackRate;
         playerA.play().catch(() => {});
@@ -3208,11 +3346,13 @@ if (btnPlayPauseEl) {
 function stepVideoFrames(deltaSec) {
   if (playerA) playerA.pause();
   if (playerB) playerB.pause();
-  if (playerA && playerA.src) {
-    playerA.currentTime = Math.max(0, Math.min(playerA.duration || 999, playerA.currentTime + deltaSec));
+  if (playerA && playerA.src && !isNaN(playerA.duration)) {
+    const baseA = playerA._pendingSeekTime !== undefined ? playerA._pendingSeekTime : playerA.currentTime;
+    smoothSeekPlayer(playerA, baseA + deltaSec);
   }
-  if (playerB && playerB.src && isVideoSyncLocked) {
-    playerB.currentTime = Math.max(0, Math.min(playerB.duration || 999, playerB.currentTime + deltaSec));
+  if (playerB && playerB.src && !isNaN(playerB.duration) && isVideoSyncLocked) {
+    const baseB = playerB._pendingSeekTime !== undefined ? playerB._pendingSeekTime : playerB.currentTime;
+    smoothSeekPlayer(playerB, baseB + deltaSec);
   }
 }
 
@@ -3236,3 +3376,4 @@ document.querySelectorAll(".speed-rate-btn").forEach(btn => {
   });
 });
 // === FINE SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===
+
