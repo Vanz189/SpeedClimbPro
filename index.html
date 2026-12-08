@@ -80,17 +80,47 @@
     <!-- === FINE SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
 
 
-    <!-- === INIZIO SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
+     <!-- === INIZIO SEZIONE 4: VISTA ALLENAMENTO (SALITA, RIP. SETTORE, REATTIVITÀ) === -->
     <main id="tab-timer" class="tab-content active">
-      <div class="mode-switcher">
-        <button id="mode-speed-btn" class="mode-btn active">🧗 SPEED PARETE</button>
-        <button id="mode-react-btn" class="mode-btn">🎯 REATTIVITÀ & GIOCHI</button>
+      <!-- Selettore Pulito a 3 Modalità -->
+      <div class="mode-switcher" style="grid-template-columns: repeat(3, 1fr);">
+        <button id="mode-speed-btn" class="mode-btn active">🧗 Salita Intera</button>
+        <button id="mode-sector-rep-btn" class="mode-btn">🎯 Rip. Settore</button>
+        <button id="mode-react-btn" class="mode-btn">⚡ Reattività</button>
       </div>
 
-      <!-- Selettore Sub-Modalità Speed: Singola vs Sfida Gara -->
-      <div id="speed-submode-bar" class="submode-switcher">
-        <button id="sub-single-btn" class="submode-btn active">⏱️ Salita Singola</button>
-        <button id="sub-challenge-btn" class="submode-btn">🏆 Sfida / Torneo</button>
+      <!-- PANNELLO RIPETIZIONE SETTORE (Visibile SOLO in modalità Rip. Settore) -->
+      <div id="sector-rep-panel" class="card hidden">
+        <div class="card-header">
+          <h3>🎯 Ripetizione Settore (BMP581)</h3>
+          <button id="btn-clear-sector-reps" class="btn btn-small btn-secondary">🔄 Azzera Serie</button>
+        </div>
+        <p class="hint" style="margin-bottom:8px;">Trascina le 2 righe sulla parete: il tempo parte alla <strong>Riga 1</strong> e si ferma alla <strong>Riga 2</strong> (salvato per atleta):</p>
+
+        <div class="sector-rep-layout">
+          <div class="sector-wall-box" id="sector-wall-interactive">
+            <img src="parete.png?v=2" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='parete.jpg';}else if(this.dataset.t==1){this.dataset.t=2;this.src='parete.jpeg';}" alt="Parete" class="wall-photo" />
+            <div id="drag-line-end" class="drag-line end" style="bottom: 65%;">
+              <span>RIGA 2 (FINE): <strong id="lbl-sec-end">9.75m</strong></span>
+            </div>
+            <div id="drag-line-start" class="drag-line start" style="bottom: 25%;">
+              <span>RIGA 1 (INIZIO): <strong id="lbl-sec-start">3.75m</strong></span>
+            </div>
+          </div>
+
+          <div class="sector-rep-table-box">
+            <div class="table-wrapper">
+              <table>
+                <thead>
+                  <tr><th>#</th><th>Tratto</th><th>Vel.</th><th>Diff</th></tr>
+                </thead>
+                <tbody id="sector-reps-body">
+                  <tr><td colspan="4" class="empty-msg">Nessun tentativo</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- BOX MODALITÀ PIASTRE START & TOP (Visibile quando Piastre sono attive) -->
@@ -111,83 +141,6 @@
             <option value="10">10 sec</option>
             <option value="15">15 sec</option>
           </select>
-        </div>
-      </div>
-
-      <!-- PANNELLO CONFIGURAZIONE E GESTIONE SFIDA / TORNEO -->
-      <div id="challenge-panel" class="card hidden">
-        <div id="challenge-setup">
-          <div class="card-header">
-            <h3>🏆 Configura Sfida Speed (1 Via)</h3>
-          </div>
-          <div class="form-row" style="margin-bottom:10px;">
-            <select id="challenge-format">
-              <option value="pure">⚡ Individuale Pura (Miglior Tempo)</option>
-              <option value="handicap">🎯 Individuale Mista con Handicap (Scarto dal PB)</option>
-              <option value="pairs">🤝 Sfida a Coppie (Somma Tempi)</option>
-              <option value="sectors">📊 Gara a Settori Personalizzati (BMP581)</option>
-            </select>
-          </div>
-
-          <!-- Box Riepilogo Settori Gara (caricati da ⚙️ Hardware) -->
-          <div id="sectors-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
-            <div class="form-row" style="margin-bottom:8px;">
-              <span style="font-size:0.8rem; font-weight:700;">Numero Salite a Testa:</span>
-              <select id="sectors-rounds-count" style="width:95px; padding:6px; font-size:0.85rem;">
-                <option value="2" selected>2 Salite</option>
-                <option value="3">3 Salite</option>
-              </select>
-            </div>
-            <div id="sectors-setup-preview" style="font-size:0.8rem; color:var(--text-muted);"></div>
-          </div>
-
-          <!-- Opzione Regola Ufficiale False Partenze nel Torneo -->
-          <div class="form-row" style="justify-content:space-between; background:var(--bg-dark); padding:10px; border-radius:8px; margin-bottom:10px;">
-            <span style="font-size:0.85rem; font-weight:700;">⚖️ Regola Ufficiale False Partenze (IFSC)</span>
-            <label class="toggle-switch">
-              <input type="checkbox" id="toggle-strict-fs" checked />
-              <span class="slider"></span>
-            </label>
-          </div>
-
-          <p class="hint">Seleziona i partecipanti (min. 2):</p>
-          <div id="challenge-athletes-list" class="checkbox-grid" style="margin-bottom:12px;"></div>
-
-          <div id="pairs-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
-            <div class="form-row" style="margin-bottom:8px;">
-              <button id="btn-pairs-balanced" class="btn btn-small btn-primary full-width">⚖️ Crea Coppie Bilanciate (PB)</button>
-              <button id="btn-pairs-random" class="btn btn-small btn-secondary full-width">🎲 Sorteggio Casuale</button>
-            </div>
-            <div id="pairs-preview-list" style="font-size:0.85rem;"></div>
-          </div>
-
-          <button id="btn-start-challenge" class="btn btn-success full-width">🚀 AVVIA GARA / QUALIFICHE</button>
-        </div>
-        <div id="challenge-active" class="hidden">
-          <div class="card-header">
-            <span id="challenge-phase-badge" class="badge-phase">QUALIFICHE - TURNO 1/2</span>
-            <div style="display:flex; gap:6px;">
-              <button id="btn-announce-turn" class="btn btn-small btn-secondary" title="Ripeti chiamata vocale">🔊</button>
-              <button id="btn-abort-challenge" class="btn btn-small btn-danger">✖ Chiudi</button>
-            </div>
-          </div>
-
-          <div id="challenge-turn-banner" class="turn-banner">
-            <small>PROSSIMO A SALIRE:</small>
-            <strong id="turn-athlete-name">--</strong>
-            <span id="turn-athlete-info">--</span>
-            <div style="margin-top:8px;">
-              <button id="btn-play-jolly" class="btn btn-small btn-warning hidden" style="color:#0f172a;">🃏 GIOCA JOLLY (PUNTI x2)</button>
-            </div>
-          </div>
-
-          <div id="challenge-standings-box" class="table-wrapper" style="margin-top:10px;"></div>
-
-          <div id="challenge-actions-row" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
-            <button id="btn-sim-sector-run" class="btn btn-secondary full-width hidden">🧪 Simula Salita Settori (Test senza BMP581)</button>
-            <button id="btn-generate-finals" class="btn btn-primary full-width hidden">⚔️ GENERA TABELLONE FINALI</button>
-            <button id="btn-save-championship" class="btn btn-success full-width hidden">🏆 SALVA PUNTI NEL CAMPIONATO PALESTRA</button>
-          </div>
         </div>
       </div>
 
@@ -278,195 +231,283 @@
         <button id="btn-save-run" class="btn btn-primary full-width">💾 SALVA SU CLOUD (FIREBASE)</button>
       </div>
     </main>
-    <!-- === FINE SEZIONE 4: VISTA CRONOMETRO & GIOCHI === -->
+    <!-- === FINE SEZIONE 4: VISTA ALLENAMENTO (SALITA, RIP. SETTORE, REATTIVITÀ) === -->
 
 
+    <!-- === INIZIO SEZIONE 4B: VISTA GARE & TORNEI === -->
+    <main id="tab-races" class="tab-content">
+      <div id="challenge-panel" class="card">
+        <div id="challenge-setup">
+          <div class="card-header">
+            <h3>🏆 Configura Sfida Speed (1 Via)</h3>
+          </div>
+          <div class="form-row" style="margin-bottom:10px;">
+            <select id="challenge-format">
+              <option value="pure">⚡ Individuale Pura (Miglior Tempo)</option>
+              <option value="handicap">🎯 Individuale Mista con Handicap (Scarto dal PB)</option>
+              <option value="pairs">🤝 Sfida a Coppie (Somma Tempi)</option>
+              <option value="sectors">📊 Gara a Settori Personalizzati (BMP581)</option>
+            </select>
+          </div>
 
-    <!-- === INIZIO SEZIONE 5: VISTA STORICO & GRAFICI === -->
-    <main id="tab-history" class="tab-content">
-      <!-- Classifica Generale Campionato Palestra -->
-      <div class="card">
-        <div class="card-header">
-          <h3>🏆 Classifica Generale Campionato</h3>
-          <button id="btn-refresh-champ" class="btn btn-small btn-secondary">🔄 Aggiorna</button>
-        </div>
-        <div class="table-wrapper">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Atleta</th>
-                <th>Vittorie</th>
-                <th>Podi</th>
-                <th>Punti</th>
-              </tr>
-            </thead>
-            <tbody id="championship-body">
-              <tr><td colspan="5" class="empty-msg">Nessuna gara salvata nel campionato.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+          <!-- Box Riepilogo Settori Gara (caricati da ⚙️ Impostazioni) -->
+          <div id="sectors-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
+            <div class="form-row" style="margin-bottom:8px;">
+              <span style="font-size:0.8rem; font-weight:700;">Numero Salite a Testa:</span>
+              <select id="sectors-rounds-count" style="width:95px; padding:6px; font-size:0.85rem;">
+                <option value="2" selected>2 Salite</option>
+                <option value="3">3 Salite</option>
+              </select>
+            </div>
+            <div id="sectors-setup-preview" style="font-size:0.8rem; color:var(--text-muted);"></div>
+          </div>
 
-      <!-- Analisi Performance Individuale -->
-      <div class="card">
-        <div class="card-header">
-          <h3>Analisi Performance Atleta</h3>
-          <button id="btn-export-csv" class="btn btn-small btn-secondary">📥 Esporta CSV</button>
-        </div>
-        <div class="kpi-grid">
-          <div class="kpi-box"><span>Miglior Tempo</span><strong id="kpi-best">--.---s</strong></div>
-          <div class="kpi-box"><span>Media Valide</span><strong id="kpi-avg">--.---s</strong></div>
-          <div class="kpi-box"><span>Picco Cardio</span><strong id="kpi-max-hr">-- bpm</strong></div>
-        </div>
-        <canvas id="performance-chart" height="180"></canvas>
-      </div>
+          <!-- Opzione Regola Ufficiale False Partenze nel Torneo -->
+          <div class="form-row" style="justify-content:space-between; background:var(--bg-dark); padding:10px; border-radius:8px; margin-bottom:10px;">
+            <span style="font-size:0.85rem; font-weight:700;">⚖️ Regola Ufficiale False Partenze (IFSC)</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-strict-fs" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
 
-      <div class="card">
-        <h3>Storico Prove Salvate</h3>
-        <div id="history-list" class="history-list">
-          <p class="empty-msg">Seleziona un atleta per vedere lo storico.</p>
-        </div>
-      </div>
-    </main>
-    <!-- === FINE SEZIONE 5: VISTA STORICO & GRAFICI === -->
+          <p class="hint">Seleziona i partecipanti (min. 2):</p>
+          <div id="challenge-athletes-list" class="checkbox-grid" style="margin-bottom:12px;"></div>
 
+          <div id="pairs-builder-box" class="hidden" style="background:var(--bg-dark); padding:10px; border-radius:10px; margin-bottom:12px;">
+            <div class="form-row" style="margin-bottom:8px;">
+              <button id="btn-pairs-balanced" class="btn btn-small btn-primary full-width">⚖️ Crea Coppie Bilanciate (PB)</button>
+              <button id="btn-pairs-random" class="btn btn-small btn-secondary full-width">🎲 Sorteggio Casuale</button>
+            </div>
+            <div id="pairs-preview-list" style="font-size:0.85rem;"></div>
+          </div>
 
-    <!-- === INIZIO SEZIONE 5B: VISTA TELEMETRIA ALTIMETRO BMP581 === -->
-    <main id="tab-telemetry" class="tab-content">
-      <div class="card">
-        <div class="card-header">
-          <h3>📈 Telemetria Salita (BMP581)</h3>
-          <button id="btn-demo-telemetry" class="btn btn-small btn-secondary">🧪 Simula Salita</button>
+          <button id="btn-start-challenge" class="btn btn-success full-width">🚀 AVVIA GARA / QUALIFICHE</button>
         </div>
 
-        <div class="kpi-grid">
-          <div class="kpi-box"><span>Vel. Media</span><strong id="tel-avg-speed">-- m/s</strong></div>
-          <div class="kpi-box"><span>Picco Max</span><strong id="tel-max-speed" style="color:var(--success)">-- m/s</strong></div>
-          <div class="kpi-box"><span>Dislivello</span><strong id="tel-total-height">-- m</strong></div>
-        </div>
-
-        <!-- Layout Affiancato: Foto Parete con Linee a Sinistra + Tabella Tratti a Destra -->
-        <div class="telemetry-split-view">
-          <div class="wall-wrapper" id="wall-container">
-            <img src="parete.png" alt="Parete Speed" class="wall-photo" id="wall-photo-img" />
-            <div id="wall-overlays"></div>
-            <div id="wall-replay-cursor" class="replay-cursor hidden">
-              <span id="replay-cursor-label">0.00s</span>
+        <div id="challenge-active" class="hidden">
+          <div class="card-header">
+            <span id="challenge-phase-badge" class="badge-phase">QUALIFICHE - TURNO 1/2</span>
+            <div style="display:flex; gap:6px;">
+              <button id="btn-announce-turn" class="btn btn-small btn-secondary" title="Ripeti chiamata vocale">🔊</button>
+              <button id="btn-abort-challenge" class="btn btn-small btn-danger">✖ Chiudi</button>
             </div>
           </div>
 
-          <div class="telemetry-details">
-            <h4 style="font-size:0.85rem; color:var(--text-muted); margin-bottom:8px;">Analisi Tratti & Velocità</h4>
-            <div id="telemetry-segments-list">
-              <p class="empty-msg" style="font-size:0.8rem;">Completa una salita con BMP581 attivo o premi "Simula Salita".</p>
+          <div id="challenge-turn-banner" class="turn-banner">
+            <small>PROSSIMO A SALIRE:</small>
+            <strong id="turn-athlete-name">--</strong>
+            <span id="turn-athlete-info">--</span>
+            <div style="margin-top:8px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+              <button id="btn-play-jolly" class="btn btn-small btn-warning hidden" style="color:#0f172a;">🃏 GIOCA JOLLY (PUNTI x2)</button>
+              <button id="btn-go-to-timer-race" class="btn btn-small btn-success">⏱️ Vai al Cronometro</button>
             </div>
           </div>
-        </div>
 
-        <!-- Cursore Interattivo Replay Salita -->
-        <div id="replay-control-box" class="hidden" style="margin-top:12px; background:var(--bg-dark); padding:10px; border-radius:10px;">
-          <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:4px;">
-            <span>🎬 Replay Posizione Bacino:</span>
-            <strong id="replay-readout">0.000s • 0.00 m • 0.00 m/s</strong>
+          <div id="challenge-standings-box" class="table-wrapper" style="margin-top:10px;"></div>
+
+          <div id="challenge-actions-row" style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btn-sim-sector-run" class="btn btn-secondary full-width hidden">🧪 Simula Salita Settori (Test senza BMP581)</button>
+            <button id="btn-generate-finals" class="btn btn-primary full-width hidden">⚔️ GENERA TABELLONE FINALI</button>
+            <button id="btn-save-championship" class="btn btn-success full-width hidden">🏆 SALVA PUNTI NEL CAMPIONATO PALESTRA</button>
           </div>
-          <input type="range" id="telemetry-replay-slider" min="0" max="100" value="0" style="margin-bottom:0;" />
         </div>
-      </div>
-
-      <div class="card">
-        <h3>Curva Quota (m) & Velocità Verticale (m/s)</h3>
-        <canvas id="telemetry-chart" height="200"></canvas>
       </div>
     </main>
-    <!-- === FINE SEZIONE 5B: VISTA TELEMETRIA ALTIMETRO BMP581 === -->
+    <!-- === FINE SEZIONE 4B: VISTA GARE & TORNEI === -->
 
-    <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
+
+
+    <!-- === INIZIO SEZIONE 5: VISTA ANALISI (TELEMETRIA BMP581 + STORICO) === -->
+    <main id="tab-analysis" class="tab-content">
+      <!-- Selettore Sotto-Scheda Analisi -->
+      <div class="submode-switcher" style="margin-bottom:12px;">
+        <button id="sub-telemetry-btn" class="submode-btn active">📈 Telemetria BMP581</button>
+        <button id="sub-history-btn" class="submode-btn">📊 Storico & Campionato</button>
+      </div>
+
+      <!-- SOTTO-SCHEDA 1: TELEMETRIA ALTIMETRO BMP581 & FOTO PARETE -->
+      <div id="analysis-telemetry-view">
+        <div class="card">
+          <div class="card-header">
+            <h3>📈 Telemetria Salita (BMP581)</h3>
+            <button id="btn-demo-telemetry" class="btn btn-small btn-secondary">🧪 Simula Salita</button>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-box"><span>Vel. Media</span><strong id="tel-avg-speed">-- m/s</strong></div>
+            <div class="kpi-box"><span>Picco Max</span><strong id="tel-max-speed" style="color:var(--success)">-- m/s</strong></div>
+            <div class="kpi-box"><span>Dislivello</span><strong id="tel-total-height">-- m</strong></div>
+          </div>
+
+          <div class="telemetry-split-view">
+            <div class="wall-wrapper" id="wall-container">
+              <img src="parete.png?v=2" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='parete.jpg';}else if(this.dataset.t==1){this.dataset.t=2;this.src='parete.jpeg';}" alt="Parete Speed" class="wall-photo" id="wall-photo-img" />
+              <div id="wall-overlays"></div>
+              <div id="wall-replay-cursor" class="replay-cursor hidden">
+                <span id="replay-cursor-label">0.00s</span>
+              </div>
+            </div>
+
+            <div class="telemetry-details">
+              <h4 style="font-size:0.85rem; color:var(--text-muted); margin-bottom:8px;">Analisi Tratti & Velocità</h4>
+              <div id="telemetry-segments-list">
+                <p class="empty-msg" style="font-size:0.8rem;">Completa una salita con BMP581 attivo o premi "Simula Salita".</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="replay-control-box" class="hidden" style="margin-top:12px; background:var(--bg-dark); padding:10px; border-radius:10px;">
+            <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:4px;">
+              <span>🎬 Replay Posizione Bacino:</span>
+              <strong id="replay-readout">0.000s • 0.00 m • 0.00 m/s</strong>
+            </div>
+            <input type="range" id="telemetry-replay-slider" min="0" max="100" value="0" style="margin-bottom:0;" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Curva Quota (m) & Velocità Verticale (m/s)</h3>
+          <canvas id="telemetry-chart" height="200"></canvas>
+        </div>
+      </div>
+
+      <!-- SOTTO-SCHEDA 2: STORICO ATLETA & CLASSIFICA CAMPIONATO -->
+      <div id="analysis-history-view" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>🏆 Classifica Generale Campionato</h3>
+            <button id="btn-refresh-champ" class="btn btn-small btn-secondary">🔄</button>
+          </div>
+          <div class="table-wrapper">
+            <table id="championship-table">
+              <thead>
+                <tr>
+                  <th>Pos</th>
+                  <th>Atleta</th>
+                  <th>Vittorie</th>
+                  <th>Podi</th>
+                  <th>Punti</th>
+                </tr>
+              </thead>
+              <tbody id="championship-body">
+                <tr><td colspan="5" class="empty-msg">Nessuna gara salvata nel campionato.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Andamento Personale Atleta</h3>
+            <button id="btn-export-csv" class="btn btn-small btn-secondary">📥 Esporta CSV</button>
+          </div>
+          <div class="kpi-grid">
+            <div class="kpi-box"><span>Miglior Tempo</span><strong id="kpi-best">--.---s</strong></div>
+            <div class="kpi-box"><span>Media Valide</span><strong id="kpi-avg">--.---s</strong></div>
+            <div class="kpi-box"><span>Picco Cardio</span><strong id="kpi-max-hr">-- bpm</strong></div>
+          </div>
+          <canvas id="performance-chart" height="180"></canvas>
+        </div>
+
+        <div class="card">
+          <h3>Ultime Prove Salvate</h3>
+          <div id="history-list" class="history-list">
+            <p class="empty-msg">Seleziona un atleta per vedere lo storico.</p>
+          </div>
+        </div>
+      </div>
+    </main>
+    <!-- === FINE SEZIONE 5: VISTA ANALISI (TELEMETRIA BMP581 + STORICO) === -->
+
+
+
+    <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI ORDINATE === -->
     <main id="tab-settings" class="tab-content">
+      <!-- GRUPPO 1: SENSORI & HARDWARE -->
       <div class="card">
+        <h3 style="color:var(--primary); margin-bottom:10px;">🔌 1. Sensori & Hardware</h3>
+
         <div class="card-header" style="margin-bottom:4px;">
-          <h3>🏁 Piastre Parete (Start GPIO 4 & Top GPIO 5)</h3>
+          <span style="font-weight:700;">🏁 Piastre Parete (Start & Top)</span>
           <label class="toggle-switch">
             <input type="checkbox" id="toggle-plates" />
             <span class="slider"></span>
           </label>
         </div>
-        <p class="hint" style="margin-bottom:0;">Attiva per usare pedana di Start e piastra di Top ufficiali (i pulsanti laser fungono da intertempi).</p>
+        <p class="hint">Attiva per usare pedana di Start (GPIO 4) e piastra Top (GPIO 5).</p>
+
+        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+
+        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Pulsanti Laser Attivi (ID 2-7)</p>
+        <div id="active-nodes-config" class="checkbox-grid" style="margin-bottom:12px;"></div>
+
+        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Sensibilità Laser (VL53L0X)</p>
+        <div class="form-row">
+          <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(150)">Parete (150mm)</button>
+          <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(500)">Terra (500mm)</button>
+        </div>
+        <div class="form-row" style="margin-top:8px;">
+          <input type="range" id="dist-slider" min="50" max="800" step="10" value="150" />
+          <span id="dist-val" style="font-size:0.85rem;">150 mm</span>
+          <button class="btn btn-small btn-primary" onclick="sendSensorDistance(document.getElementById('dist-slider').value)">Applica</button>
+        </div>
       </div>
 
+      <!-- GRUPPO 2: REGOLE & AUDIO -->
       <div class="card">
+        <h3 style="color:var(--primary); margin-bottom:10px;">⚖️ 2. Regole & Audio</h3>
+
         <div class="card-header" style="margin-bottom:4px;">
-          <h3>🔊 Annuncio Vocale Atleta in Pedana</h3>
+          <span style="font-weight:700;">🔊 Annuncio Vocale Atleta</span>
           <label class="toggle-switch">
             <input type="checkbox" id="toggle-voice-call" />
             <span class="slider"></span>
           </label>
         </div>
-        <p class="hint" style="margin-bottom:0;">Legge ad alta voce il nome del prossimo atleta durante le gare e i tornei.</p>
-      </div>
+        <p class="hint">Legge ad alta voce il nome del prossimo atleta nelle gare.</p>
 
-      <div class="card">
-        <h3>⚠️ Penalità Scivolata / Caduta</h3>
-        <p class="hint">Tempo fisso assegnato quando premi "Scivolata (+Pen.)" durante una prova:</p>
+        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+
+        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">⚠️ Penalità Scivolata / Caduta</p>
         <div class="form-row">
           <input type="number" id="slip-penalty-sec" value="25" min="5" max="120" step="1" style="flex:1;" />
           <span style="font-weight:700;">secondi</span>
         </div>
       </div>
 
+      <!-- GRUPPO 3: PARETE, SETTORI & ATLETI -->
       <div class="card">
-        <h3>Pulsanti Attivi nel Circuito</h3>
-        <p class="hint">Seleziona quali pulsanti laser (ID 2-7) sono accesi e posizionati.</p>
-        <div id="active-nodes-config" class="checkbox-grid"></div>
-      </div>
+        <h3 style="color:var(--primary); margin-bottom:10px;">📏 3. Parete, Settori & Atleti</h3>
 
-      <div class="card">
-        <h3>Sensibilità Sensori Laser (VL53L0X)</h3>
-        <p class="hint">Distanza massima di rilevamento passaggio (mm):</p>
-        <div class="form-row">
-          <button class="btn btn-secondary" onclick="sendSensorDistance(150)">Parete (150 mm)</button>
-          <button class="btn btn-secondary" onclick="sendSensorDistance(500)">Terra (500 mm)</button>
-        </div>
-        <div class="form-row" style="margin-top:10px;">
-          <input type="range" id="dist-slider" min="50" max="800" step="10" value="150" />
-          <span id="dist-val">150 mm</span>
-          <button class="btn btn-small btn-primary" onclick="sendSensorDistance(document.getElementById('dist-slider').value)">Applica</button>
-        </div>
-      </div>
-
-      <!-- Tabella 1: Settori Gara Personalizzati (Numero libero di settori) -->
-      <div class="card">
-        <h3>📊 Settori Gara Personalizzati (Per Sfida BMP581)</h3>
-        <p class="hint">Definisci quanti settori vuoi per le garette (es. 2, 3, 4 o più) inserendo nome e quota di fine settore:</p>
+        <p style="font-weight:700; font-size:0.9rem; margin-bottom:4px;">📊 Settori Gara Personalizzati (Sfida BMP581)</p>
+        <p class="hint">Definisci numero, nome e quota finale dei settori per le garette:</p>
         <div id="race-sectors-list"></div>
-        <div class="form-row" style="margin-top:10px;">
-          <input type="text" id="new-sector-name" placeholder="Nome settore (es. Lancio)" style="flex:2;" />
+        <div class="form-row" style="margin-top:8px; margin-bottom:14px;">
+          <input type="text" id="new-sector-name" placeholder="Nome settore" style="flex:2;" />
           <input type="number" id="new-sector-height" step="0.05" placeholder="Metri" style="flex:1;" />
           <button id="btn-read-live-sector" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
           <button id="btn-add-sector" class="btn btn-small btn-primary">+</button>
         </div>
-      </div>
 
-      <!-- Tabella 2: Mappa Altezza Prese (Per Telemetria Parete Intera) -->
-      <div class="card">
-        <h3>📏 Mappa Altezza Prese (Per Telemetria Parete Intera)</h3>
-        <p class="hint">Imposta l'altezza totale della parete e le quote dei punti chiave per l'analisi completa:</p>
-        <div class="form-row" style="margin-bottom:10px;">
+        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+
+        <p style="font-weight:700; font-size:0.9rem; margin-bottom:4px;">🏔️ Mappa Prese Parete Intera (Telemetria)</p>
+        <div class="form-row" style="margin-bottom:8px;">
           <span style="font-size:0.85rem;">Altezza Foto Parete (m):</span>
           <input type="number" id="wall-total-height-input" value="15.0" step="0.5" min="3" max="30" style="width:80px; text-align:center;" />
         </div>
         <div id="holds-map-list"></div>
-        <div class="form-row" style="margin-top:10px;">
-          <input type="text" id="new-hold-name" placeholder="Nome (es. Presa 5)" style="flex:2;" />
+        <div class="form-row" style="margin-top:8px; margin-bottom:14px;">
+          <input type="text" id="new-hold-name" placeholder="Nome presa" style="flex:2;" />
           <input type="number" id="new-hold-height" step="0.05" placeholder="Metri" style="flex:1;" />
           <button id="btn-read-live-alt" class="btn btn-small btn-secondary" title="Copia quota live BMP581">📍 Live</button>
           <button id="btn-add-hold" class="btn btn-small btn-primary">+</button>
         </div>
-      </div>
 
-      <div class="card">
-        <h3>👥 Gestione Atleti Palestra</h3>
-        <p class="hint">Modifica Nome, Anno, Personal Best (PB), Soglia BPM o elimina un atleta:</p>
+        <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
+
+        <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">👥 Anagrafica Atleti Palestra</p>
         <div id="manage-athletes-list"></div>
       </div>
 
@@ -474,18 +515,16 @@
         <button id="btn-logout" class="btn btn-danger full-width">Esci dall'Account</button>
       </div>
     </main>
-    <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI HARDWARE === -->
+    <!-- === FINE SEZIONE 6: VISTA IMPOSTAZIONI ORDINATE === -->
 
-
-
-    <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
+    <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 4 SCHEDE === -->
     <nav class="bottom-nav">
-      <button class="nav-btn active" data-tab="tab-timer">⏱️ Cronometro</button>
-      <button class="nav-btn" data-tab="tab-telemetry">📈 Telemetria</button>
-      <button class="nav-btn" data-tab="tab-history">📊 Storico</button>
-      <button class="nav-btn" data-tab="tab-settings">⚙️ Hardware</button>
+      <button class="nav-btn active" data-tab="tab-timer">⏱️ Allenamento</button>
+      <button class="nav-btn" data-tab="tab-races">🏆 Gare</button>
+      <button class="nav-btn" data-tab="tab-analysis">📈 Analisi</button>
+      <button class="nav-btn" data-tab="tab-settings">⚙️ Impostazioni</button>
     </nav>
-    <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE === -->
+    <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 4 SCHEDE === -->
 
 
    <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->

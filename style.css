@@ -330,6 +330,73 @@ th { color: var(--text-muted); font-size: 0.8rem; }
 .kpi-box span { display: block; font-size: 0.75rem; color: var(--text-muted); }
 .kpi-box strong { font-size: 1.1rem; color: var(--primary); }
 
+/* Pannello Ripetizione Settore Interattivo (Riga 1 -> Riga 2 sulla foto) */
+.sector-rep-layout {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.sector-wall-box {
+  position: relative;
+  width: 125px;
+  min-width: 125px;
+  height: 360px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid var(--border);
+  background: #020617;
+  touch-action: none;
+  user-select: none;
+}
+.drag-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  margin-bottom: -14px;
+  display: flex;
+  align-items: center;
+  cursor: ns-resize;
+  z-index: 10;
+}
+.drag-line::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 3px;
+}
+.drag-line.start::before {
+  background: #facc15;
+  box-shadow: 0 0 8px #facc15;
+}
+.drag-line.end::before {
+  background: #22c55e;
+  box-shadow: 0 0 8px #22c55e;
+}
+.drag-line span {
+  position: relative;
+  z-index: 2;
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 4px;
+  margin-left: 3px;
+}
+.drag-line.start span {
+  background: #facc15;
+  color: #020617;
+}
+.drag-line.end span {
+  background: #22c55e;
+  color: #020617;
+}
+.sector-rep-table-box {
+  flex: 1;
+  min-width: 0;
+}
+
 /* Vista Telemetria con Foto Parete */
 .telemetry-split-view {
   display: flex;
@@ -443,7 +510,7 @@ th { color: var(--text-muted); font-size: 0.8rem; }
 }
 .nav-btn {
   flex: 1; background: none; border: none; color: var(--text-muted);
-  font-size: 0.8rem; font-weight: 700; cursor: pointer;
+  font-size: 0.78rem; font-weight: 700; cursor: pointer;
 }
 .nav-btn.active { color: var(--primary); border-top: 3px solid var(--primary); }
 
@@ -454,5 +521,4 @@ th { color: var(--text-muted); font-size: 0.8rem; }
 .modal-content { background: var(--bg-card); padding: 20px; border-radius: 16px; width: 100%; max-width: 400px; }
 .modal-content h3 { margin-bottom: 15px; }
 /* === FINE SEZIONE 4: CARD, TABELLE, STORICO, TELEMETRIA E NAVIGAZIONE === */
-
 

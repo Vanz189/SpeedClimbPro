@@ -169,7 +169,7 @@ if (voiceToggleEl) {
 
 
 // === INIZIO SEZIONE 5: LOGIN E NAVIGAZIONE ===
-let speedSubMode = "single"; // "single" | "challenge"
+let speedSubMode = "single"; // "single" | "sector_rep" | "challenge"
 let platesEnabled = false;
 let plateStartPressed = false;
 let isWaitingFlyingStart = false;
@@ -191,12 +191,12 @@ document.getElementById("btn-login").addEventListener("click", async () => {
 
 document.getElementById("btn-demo-mode").addEventListener("click", () => {
   isDemoMode = true;
-  athletesList = [
-    { id: "demo1", name: "Marco Rossi (Demo)", birthYear: 2006, pb: 6.420, targetHr: 120 },
-    { id: "demo2", name: "Giulia Bianchi (Demo)", birthYear: 2008, pb: 7.150, targetHr: 125 },
-    { id: "demo3", name: "Luca Verdi (Demo)", birthYear: 2010, pb: 9.800, targetHr: 130 },
-    { id: "demo4", name: "Sara Neri (Demo)", birthYear: 2007, pb: 7.900, targetHr: 120 }
-  ];
+  athletesList = new Array(
+    { id: "demo1", name: "Marco Rossi (Demo)", birthYear: 2006, pb: 6.420, targetHr: 120, sectorStartM: 3.5, sectorEndM: 9.5 },
+    { id: "demo2", name: "Giulia Bianchi (Demo)", birthYear: 2008, pb: 7.150, targetHr: 125, sectorStartM: 4.0, sectorEndM: 10.0 },
+    { id: "demo3", name: "Luca Verdi (Demo)", birthYear: 2010, pb: 9.800, targetHr: 130, sectorStartM: 2.5, sectorEndM: 8.0 },
+    { id: "demo4", name: "Sara Neri (Demo)", birthYear: 2007, pb: 7.900, targetHr: 120, sectorStartM: 3.0, sectorEndM: 9.0 }
+  );
   enterApp();
 });
 
@@ -212,36 +212,89 @@ function enterApp() {
   renderSettingsNodes();
   renderHoldsMap();
   renderRaceSectors();
+  if (typeof initSectorRepDraggers === "function") initSectorRepDraggers();
   loadAthletes();
 }
 
+function switchBottomTab(tabId) {
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-content").forEach(t => t.classList.toggle("active", t.id === tabId));
+
+  if (tabId === "tab-races") {
+    speedSubMode = "challenge";
+    renderChallengeAthletesSelector();
+  } else if (tabId === "tab-timer") {
+    if (speedSubMode === "challenge") speedSubMode = "single";
+  } else if (tabId === "tab-analysis") {
+    loadChampionshipLeaderboard();
+    updateHistoryView();
+    if (typeof renderTelemetryView === "function") renderTelemetryView();
+  }
+}
+
 document.querySelectorAll(".nav-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-    document.querySelectorAll(".tab-content").forEach(t => t.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.tab).classList.add("active");
-    if (btn.dataset.tab === "tab-history") {
-      loadChampionshipLeaderboard();
-      updateHistoryView();
-    } else if (btn.dataset.tab === "tab-telemetry") {
-      if (typeof renderTelemetryView === "function") renderTelemetryView();
-    }
-  });
+  btn.addEventListener("click", () => switchBottomTab(btn.dataset.tab));
 });
 
+// Tasto rapido dentro la scheda Gare per tornare al cronometro mantenendo il torneo attivo
+const btnGoTimerRace = document.getElementById("btn-go-to-timer-race");
+if (btnGoTimerRace) {
+  btnGoTimerRace.addEventListener("click", () => {
+    document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "tab-timer"));
+    document.querySelectorAll(".tab-content").forEach(t => t.classList.toggle("active", t.id === "tab-timer"));
+    speedSubMode = "challenge";
+    currentMode = "speed";
+  });
+}
+
+// Sotto-schede dentro Analisi (Telemetria BMP581 vs Storico & Campionato)
+document.getElementById("sub-telemetry-btn").addEventListener("click", () => {
+  document.getElementById("sub-telemetry-btn").classList.add("active");
+  document.getElementById("sub-history-btn").classList.remove("active");
+  document.getElementById("analysis-telemetry-view").classList.remove("hidden");
+  document.getElementById("analysis-history-view").classList.add("hidden");
+  if (typeof renderTelemetryView === "function") renderTelemetryView();
+});
+
+document.getElementById("sub-history-btn").addEventListener("click", () => {
+  document.getElementById("sub-history-btn").classList.add("active");
+  document.getElementById("sub-telemetry-btn").classList.remove("active");
+  document.getElementById("analysis-history-view").classList.remove("hidden");
+  document.getElementById("analysis-telemetry-view").classList.add("hidden");
+  loadChampionshipLeaderboard();
+  updateHistoryView();
+});
+
+// 3 Pulsanti modalità nella scheda Allenamento
 document.getElementById("mode-speed-btn").addEventListener("click", () => {
   if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
   currentMode = "speed";
+  speedSubMode = "single";
   document.getElementById("mode-speed-btn").classList.add("active");
+  document.getElementById("mode-sector-rep-btn").classList.remove("active");
   document.getElementById("mode-react-btn").classList.remove("active");
-  document.getElementById("speed-submode-bar").classList.remove("hidden");
+  document.getElementById("sector-rep-panel").classList.add("hidden");
   if (platesEnabled) document.getElementById("plates-control-box").classList.remove("hidden");
   document.getElementById("react-options").classList.add("hidden");
   document.getElementById("vs-scoreboard").classList.add("hidden");
   document.getElementById("standard-timer-display").classList.remove("hidden");
   document.getElementById("splits-title").textContent = "Dettaglio Intertempi & Split";
-  if (speedSubMode === "challenge") document.getElementById("challenge-panel").classList.remove("hidden");
+});
+
+document.getElementById("mode-sector-rep-btn").addEventListener("click", () => {
+  if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
+  currentMode = "speed";
+  speedSubMode = "sector_rep";
+  document.getElementById("mode-sector-rep-btn").classList.add("active");
+  document.getElementById("mode-speed-btn").classList.remove("active");
+  document.getElementById("mode-react-btn").classList.remove("active");
+  document.getElementById("sector-rep-panel").classList.remove("hidden");
+  if (platesEnabled) document.getElementById("plates-control-box").classList.remove("hidden");
+  document.getElementById("react-options").classList.add("hidden");
+  document.getElementById("vs-scoreboard").classList.add("hidden");
+  document.getElementById("standard-timer-display").classList.remove("hidden");
+  document.getElementById("splits-title").textContent = "Dettaglio Salita & BMP581";
+  if (typeof syncAthleteSectorLines === "function") syncAthleteSectorLines();
 });
 
 document.getElementById("mode-react-btn").addEventListener("click", () => {
@@ -249,28 +302,11 @@ document.getElementById("mode-react-btn").addEventListener("click", () => {
   currentMode = "react";
   document.getElementById("mode-react-btn").classList.add("active");
   document.getElementById("mode-speed-btn").classList.remove("active");
-  document.getElementById("speed-submode-bar").classList.add("hidden");
+  document.getElementById("mode-sector-rep-btn").classList.remove("active");
+  document.getElementById("sector-rep-panel").classList.add("hidden");
   document.getElementById("plates-control-box").classList.add("hidden");
-  document.getElementById("challenge-panel").classList.add("hidden");
   document.getElementById("react-options").classList.remove("hidden");
   document.getElementById("splits-title").textContent = "Tempi di Reazione";
-});
-
-document.getElementById("sub-single-btn").addEventListener("click", () => {
-  if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
-  speedSubMode = "single";
-  document.getElementById("sub-single-btn").classList.add("active");
-  document.getElementById("sub-challenge-btn").classList.remove("active");
-  document.getElementById("challenge-panel").classList.add("hidden");
-});
-
-document.getElementById("sub-challenge-btn").addEventListener("click", () => {
-  if (isRunning || isWaitingFlyingStart || isCountingDownDelay) return;
-  speedSubMode = "challenge";
-  document.getElementById("sub-challenge-btn").classList.add("active");
-  document.getElementById("sub-single-btn").classList.remove("active");
-  document.getElementById("challenge-panel").classList.remove("hidden");
-  renderChallengeAthletesSelector();
 });
 
 document.getElementById("toggle-plates").addEventListener("change", (e) => {
@@ -1333,7 +1369,7 @@ window.deleteAthlete = async (id) => {
 
 
 // === INIZIO SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
-let championshipCache = [];
+let championshipCache = new Array();
 
 async function loadAthletes() {
   if (!isDemoMode && db) {
@@ -1360,6 +1396,12 @@ document.getElementById("select-athlete").addEventListener("change", (e) => {
   const savedTarget = (currentAthlete && currentAthlete.targetHr) ? currentAthlete.targetHr : 120;
   document.getElementById("athlete-target-hr").value = savedTarget;
   updateHrReadinessBar();
+
+  // Aggiorna subito le 2 righe del settore personalizzate per questo atleta
+  if (typeof syncAthleteSectorLines === "function") {
+    syncAthleteSectorLines();
+  }
+
   loadAthleteHistory();
 });
 
@@ -1390,7 +1432,17 @@ document.getElementById("btn-confirm-athlete").addEventListener("click", async (
   const targetHr = parseInt(document.getElementById("new-athlete-target-hr").value) || 120;
   if (!name) return;
 
-  const newAth = { name, birthYear, pb, targetHr, champPoints: 0, champWins: 0, champPodiums: 0 };
+  const newAth = {
+    name,
+    birthYear,
+    pb,
+    targetHr,
+    sectorStartM: 3.5,
+    sectorEndM: 9.5,
+    champPoints: 0,
+    champWins: 0,
+    champPodiums: 0
+  };
   if (!isDemoMode && db) {
     const docRef = await db.collection("athletes").add(newAth);
     newAth.id = docRef.id;
@@ -1404,6 +1456,7 @@ document.getElementById("btn-confirm-athlete").addEventListener("click", async (
   document.getElementById("athlete-pb").textContent = pb ? pb.toFixed(3) + " s" : "--.--- s";
   document.getElementById("athlete-target-hr").value = targetHr;
   updateHrReadinessBar();
+  if (typeof syncAthleteSectorLines === "function") syncAthleteSectorLines();
 
   document.getElementById("new-athlete-name").value = "";
   document.getElementById("new-athlete-year").value = "";
@@ -1480,7 +1533,6 @@ async function loadChampionshipLeaderboard() {
 }
 
 document.getElementById("btn-refresh-champ").addEventListener("click", loadChampionshipLeaderboard);
-
 async function loadAthleteHistory() {
   if (!currentAthlete) return;
   if (!isDemoMode && db) {
@@ -1580,7 +1632,6 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 // === FINE SEZIONE 10: FIREBASE CRUD, GRAFICI E CSV ===
-
 
 
 
@@ -2369,10 +2420,170 @@ document.getElementById("btn-save-championship").addEventListener("click", async
 
 
 
-// === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & FOTO PARETE ===
+// === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
 let telemetrySamples = new Array();
 let telemetryChart = null;
+let sectorRepHistory = new Array(); // { timeSec, speedMs, distM }
+let activeSectorStartM = 3.5;
+let activeSectorEndM = 9.5;
 
+function getWallMaxHeight() {
+  const el = document.getElementById("wall-total-height-input");
+  return el ? (parseFloat(el.value) || 15.0) : 15.0;
+}
+
+function syncAthleteSectorLines() {
+  const maxH = getWallMaxHeight();
+  if (currentAthlete) {
+    activeSectorStartM = typeof currentAthlete.sectorStartM === "number" ? currentAthlete.sectorStartM : 3.5;
+    activeSectorEndM = typeof currentAthlete.sectorEndM === "number" ? currentAthlete.sectorEndM : 9.5;
+  } else {
+    const saved = JSON.parse(localStorage.getItem("mst_default_sec_lines") || "null");
+    if (saved) {
+      activeSectorStartM = saved.start;
+      activeSectorEndM = saved.end;
+    }
+  }
+  activeSectorStartM = Math.max(0.2, Math.min(maxH - 0.5, activeSectorStartM));
+  activeSectorEndM = Math.max(activeSectorStartM + 0.3, Math.min(maxH, activeSectorEndM));
+  updateSectorLinesVisual();
+}
+
+function updateSectorLinesVisual() {
+  const maxH = getWallMaxHeight();
+  const lineStart = document.getElementById("drag-line-start");
+  const lineEnd = document.getElementById("drag-line-end");
+  const lblStart = document.getElementById("lbl-sec-start");
+  const lblEnd = document.getElementById("lbl-sec-end");
+  if (!lineStart || !lineEnd) return;
+
+  const pctStart = Math.max(2, Math.min(95, (activeSectorStartM / maxH) * 100));
+  const pctEnd = Math.max(5, Math.min(98, (activeSectorEndM / maxH) * 100));
+
+  lineStart.style.bottom = pctStart + "%";
+  lineEnd.style.bottom = pctEnd + "%";
+  if (lblStart) lblStart.textContent = activeSectorStartM.toFixed(2) + "m";
+  if (lblEnd) lblEnd.textContent = activeSectorEndM.toFixed(2) + "m";
+}
+
+async function persistAthleteSectorLines() {
+  localStorage.setItem("mst_default_sec_lines", JSON.stringify({ start: activeSectorStartM, end: activeSectorEndM }));
+  if (currentAthlete) {
+    currentAthlete.sectorStartM = parseFloat(activeSectorStartM.toFixed(2));
+    currentAthlete.sectorEndM = parseFloat(activeSectorEndM.toFixed(2));
+    if (!isDemoMode && db) {
+      try {
+        await db.collection("athletes").doc(currentAthlete.id).update({
+          sectorStartM: currentAthlete.sectorStartM,
+          sectorEndM: currentAthlete.sectorEndM
+        });
+      } catch (e) {
+        console.error("Errore salvataggio righe settore atleta:", e);
+      }
+    }
+  }
+}
+
+function initSectorRepDraggers() {
+  const wallBox = document.getElementById("sector-wall-interactive");
+  const lineStart = document.getElementById("drag-line-start");
+  const lineEnd = document.getElementById("drag-line-end");
+  if (!wallBox || !lineStart || !lineEnd) return;
+
+  let draggingTarget = null; // "start" | "end"
+
+  const onMove = (clientY) => {
+    if (!draggingTarget) return;
+    const rect = wallBox.getBoundingClientRect();
+    const relY = rect.bottom - clientY;
+    const ratio = Math.max(0.02, Math.min(0.98, relY / rect.height));
+    const maxH = getWallMaxHeight();
+    const meters = parseFloat((ratio * maxH).toFixed(2));
+
+    if (draggingTarget === "start") {
+      activeSectorStartM = Math.min(meters, activeSectorEndM - 0.30);
+    } else {
+      activeSectorEndM = Math.max(meters, activeSectorStartM + 0.30);
+    }
+    updateSectorLinesVisual();
+  };
+
+  const onEnd = () => {
+    if (draggingTarget) {
+      draggingTarget = null;
+      persistAthleteSectorLines();
+    }
+  };
+
+  lineStart.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    draggingTarget = "start";
+  });
+  lineEnd.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    draggingTarget = "end";
+  });
+
+  window.addEventListener("pointermove", (e) => onMove(e.clientY));
+  window.addEventListener("pointerup", onEnd);
+
+  const btnClearReps = document.getElementById("btn-clear-sector-reps");
+  if (btnClearReps) {
+    btnClearReps.addEventListener("click", () => {
+      sectorRepHistory = new Array();
+      renderSectorRepsTable();
+    });
+  }
+
+  syncAthleteSectorLines();
+}
+
+function renderSectorRepsTable() {
+  const tbody = document.getElementById("sector-reps-body");
+  if (!tbody) return;
+  if (sectorRepHistory.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-msg">Nessun tentativo</td></tr>`;
+    return;
+  }
+  const bestTime = Math.min(...sectorRepHistory.map(r => r.timeSec));
+  tbody.innerHTML = sectorRepHistory.map((r, idx) => {
+    const diff = r.timeSec - bestTime;
+    const diffStr = diff === 0 ? `<strong style="color:var(--success)">BEST</strong>` : `<span style="color:var(--warning)">+${diff.toFixed(3)}s</span>`;
+    return `
+      <tr>
+        <td>#${idx + 1}</td>
+        <td><strong>${r.timeSec.toFixed(3)}s</strong></td>
+        <td>${r.speedMs.toFixed(2)} m/s</td>
+        <td>${diffStr}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function evaluateSectorRepetitionFromSamples() {
+  if (currentMode !== "speed" || speedSubMode !== "sector_rep") return;
+  const t1 = interpolateTimeAtHeight(activeSectorStartM);
+  const t2 = interpolateTimeAtHeight(activeSectorEndM);
+
+  if (t1 === null || t2 === null || t2 <= t1) {
+    document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Quote Riga 1 (${activeSectorStartM.toFixed(1)}m) → Riga 2 (${activeSectorEndM.toFixed(1)}m) non attraversate</span>`;
+    return;
+  }
+
+  const sectorDuration = parseFloat((t2 - t1).toFixed(3));
+  const distM = Math.max(0.1, activeSectorEndM - activeSectorStartM);
+  const avgSpeedMs = distM / sectorDuration;
+
+  document.getElementById("main-clock").textContent = sectorDuration.toFixed(3);
+  document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎯 Tratto ${activeSectorStartM.toFixed(1)}m → ${activeSectorEndM.toFixed(1)}m: ${sectorDuration.toFixed(3)}s (${avgSpeedMs.toFixed(2)} m/s)</span>`;
+
+  sectorRepHistory.push({
+    timeSec: sectorDuration,
+    speedMs: avgSpeedMs,
+    distM
+  });
+  renderSectorRepsTable();
+}
 function ingestAltimeterBatch(payload) {
   const pairs = payload.split("|");
   for (const p of pairs) {
@@ -2393,6 +2604,10 @@ function finalizeAltimeterBatch() {
   computeVerticalVelocities();
   renderTelemetryView();
 
+  // 1. Se siamo in modalità Ripetizione Settore, calcola subito il tempo esatto Riga 1 -> Riga 2
+  evaluateSectorRepetitionFromSamples();
+
+  // 2. Se è in corso una Gara a Settori, aggiorna i tempi dei settori nel torneo
   if (typeof processSectorRunFromTelemetry === "function") {
     processSectorRunFromTelemetry(telemetrySamples);
   }
@@ -2410,7 +2625,7 @@ function computeVerticalVelocities() {
 document.getElementById("btn-demo-telemetry").addEventListener("click", () => {
   telemetrySamples = new Array();
   const totalTime = 6.85;
-  const maxH = parseFloat(document.getElementById("wall-total-height-input").value) || 15.0;
+  const maxH = getWallMaxHeight();
 
   for (let t = 0; t <= totalTime; t += 0.05) {
     const norm = t / totalTime;
@@ -2442,7 +2657,7 @@ function renderTelemetryView() {
   const segListEl = document.getElementById("telemetry-segments-list");
   if (!overlaysEl || !segListEl) return;
 
-  const wallMaxH = parseFloat(document.getElementById("wall-total-height-input").value) || 15.0;
+  const wallMaxH = getWallMaxHeight();
   overlaysEl.innerHTML = "";
 
   const sortedHolds = [...holdsMap].sort((a, b) => a.height - b.height);
@@ -2471,6 +2686,7 @@ function renderTelemetryView() {
   document.getElementById("tel-avg-speed").textContent = avgSpeed.toFixed(2) + " m/s";
   document.getElementById("tel-max-speed").textContent = maxSpeed.toFixed(2) + " m/s";
   document.getElementById("tel-total-height").textContent = maxHeightReached.toFixed(2) + " m";
+
   let prevH = 0;
   let prevT = 0;
   let segCardsHtml = "";
@@ -2524,7 +2740,7 @@ function renderTelemetryView() {
 function updateReplayCursor(idx) {
   const sample = telemetrySamples[idx];
   if (!sample) return;
-  const wallMaxH = parseFloat(document.getElementById("wall-total-height-input").value) || 15.0;
+  const wallMaxH = getWallMaxHeight();
   const pctBottom = Math.max(0, Math.min(98, (sample.h / wallMaxH) * 100));
 
   const cursor = document.getElementById("wall-replay-cursor");
@@ -2593,6 +2809,5 @@ function renderTelemetryChart() {
     }
   });
 }
-// === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & FOTO PARETE ===
-
+// === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
 
