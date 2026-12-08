@@ -788,6 +788,12 @@ document.getElementById("btn-stop").addEventListener("click", () => {
   clearInterval(delayCountdownTimer);
   sendEspCommand("DISARM_PLATES");
 
+  if (wasRunning && currentMode === "speed" && speedSubMode === "sector_rep") {
+    document.getElementById("pb-diff").textContent = "Tentativo fermato (in attesa dati BMP581)";
+    stopSession(false, false);
+    return;
+  }
+
   if (wasRunning && currentMode === "speed" && !platesEnabled) {
     isRunning = false;
     clearInterval(timerInterval);
@@ -834,7 +840,6 @@ document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   renderSplitsTable();
   stopSession(true, true);
 });
-
 
 function updateStandardClock() {
   const elapsed = (performance.now() - startTime) / 1000;
@@ -888,7 +893,6 @@ function checkAltimeterHolds(alt) {
   });
 }
 // === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
-
 
 
 // === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
