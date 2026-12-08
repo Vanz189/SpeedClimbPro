@@ -286,7 +286,7 @@ document.getElementById("mode-sector-rep-btn").addEventListener("click", () => {
   document.getElementById("mode-speed-btn").classList.remove("active");
   document.getElementById("mode-react-btn").classList.remove("active");
   document.getElementById("sector-rep-panel").classList.remove("hidden");
-  if (platesEnabled) document.getElementById("plates-control-box").classList.remove("hidden");
+  document.getElementById("plates-control-box").classList.add("hidden");
   document.getElementById("react-options").classList.add("hidden");
   document.getElementById("vs-scoreboard").classList.add("hidden");
   document.getElementById("standard-timer-display").classList.remove("hidden");
@@ -539,7 +539,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return alert("Seleziona almeno un pulsante attivo nelle impostazioni per i giochi di reattività!");
   }
 
-  const usePlates = (currentMode === "speed" && platesEnabled);
+  const usePlates = (currentMode === "speed" && speedSubMode !== "sector_rep" && platesEnabled);
 
   clearInterval(hrrInterval);
   clearInterval(delayCountdownTimer);
@@ -2426,7 +2426,6 @@ document.getElementById("btn-save-championship").addEventListener("click", async
 
 
 
-
 // === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
 let telemetrySamples = new Array();
 let telemetryChart = null;
@@ -2576,6 +2575,7 @@ function evaluateSectorRepetitionFromSamples() {
   });
   renderSectorRepsTable();
 }
+
 function ingestAltimeterBatch(payload) {
   const pairs = payload.split("|");
   for (const p of pairs) {
@@ -2643,7 +2643,6 @@ function interpolateTimeAtHeight(targetH) {
   }
   return null;
 }
-
 function renderTelemetryView() {
   const overlaysEl = document.getElementById("wall-overlays");
   const segListEl = document.getElementById("telemetry-segments-list");
@@ -2653,10 +2652,28 @@ function renderTelemetryView() {
   overlaysEl.innerHTML = "";
 
   const sortedHolds = [...holdsMap].sort((a, b) => a.height - b.height);
+  const hasSamples = telemetrySamples && telemetrySamples.length >= 2;
 
-  if (telemetrySamples.length < 2) {
+  if (!hasSamples) {
     document.getElementById("replay-control-box").classList.add("hidden");
     document.getElementById("wall-replay-cursor").classList.add("hidden");
+
+    if (sortedHolds.length === 0) {
+      segListEl.innerHTML = `<p class="empty-msg" style="font-size:0.8rem;">Nessuna presa mappata in ⚙️ Impostazioni.</p>`;
+    } else {
+      segListEl.innerHTML = sortedHolds.map(hold => `
+        <div class="tel-seg-card">
+          <div class="tel-seg-top">
+            <span>${hold.name}</span>
+            <strong style="color:var(--primary)">${hold.height.toFixed(2)} m</strong>
+          </div>
+          <div class="tel-seg-sub">
+            <span>Quota mappata</span>
+            <span>In attesa salita</span>
+          </div>
+        </div>
+      `).join("");
+    }
     return;
   }
 
@@ -2700,10 +2717,23 @@ function renderTelemetryView() {
       `;
       prevH = hold.height;
       prevT = tAtHold;
+    } else {
+      segCardsHtml += `
+        <div class="tel-seg-card">
+          <div class="tel-seg-top">
+            <span>${hold.name}</span>
+            <strong style="color:var(--primary)">${hold.height.toFixed(2)} m</strong>
+          </div>
+          <div class="tel-seg-sub">
+            <span>Quota mappata</span>
+            <span>Non raggiunta</span>
+          </div>
+        </div>
+      `;
     }
   });
 
-  segListEl.innerHTML = segCardsHtml || `<p class="empty-msg">Nessuna presa raggiunta nella mappa configurata.</p>`;
+  segListEl.innerHTML = segCardsHtml || `<p class="empty-msg">Nessuna presa configurata.</p>`;
 
   const replayBox = document.getElementById("replay-control-box");
   const slider = document.getElementById("telemetry-replay-slider");
