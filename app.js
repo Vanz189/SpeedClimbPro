@@ -540,13 +540,13 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return alert("Configura i partecipanti e premi 'AVVIA GARA / QUALIFICHE' nel pannello Gare!");
   }
 
-  // Nei Giochi di Reattività serve almeno 1 pulsante luminoso; in Speed si può partire anche in manuale puro!
   if (currentMode === "react" && activeNodes.length === 0) {
     return alert("Seleziona almeno un pulsante attivo nelle impostazioni per i giochi di reattività!");
   }
 
   const usePlates = (currentMode === "speed" && speedSubMode !== "sector_rep" && platesEnabled);
 
+  clearInterval(timerInterval);
   clearInterval(hrrInterval);
   clearInterval(delayCountdownTimer);
   document.getElementById("hrr-badge").classList.add("hidden");
@@ -562,7 +562,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   renderSplitsTable();
   resetNodesVisual();
 
-  // 1. TEST AUTOMATICO PULSANTI LASER (solo se connesso via BLE e con pulsanti attivi)
+  // 1. TEST AUTOMATICO PULSANTI LASER
   if (espRxChar && activeNodes.length > 0) {
     document.getElementById("pb-diff").textContent = "Verifica pulsanti...";
     respondedPongNodes.clear();
@@ -579,7 +579,36 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     }
   }
 
-  // 2. RAMO CON PIASTRE PARETE ATTIVE (START GPIO 4 & TOP GPIO 5)
+  // 2. RAMO DEDICATO RIPETIZIONE SETTORE (Arma senza avviare il tempo: aspetta il 1° pulsante)
+  if (currentMode === "speed" && speedSubMode === "sector_rep") {
+    if (!altimeterEnabled && activeNodes.length < 2) {
+      return alert("⚠️ Attiva almeno 2 pulsanti laser (oppure attiva BMP581) per usare Ripetizione Settore!");
+    }
+    document.getElementById("btn-start").classList.add("hidden");
+    document.getElementById("running-controls").classList.remove("hidden");
+    document.getElementById("main-clock").textContent = "00.000";
+
+    isRunning = true;
+    startTime = 0;
+    playBeep(660, 0.15);
+
+    if (altimeterEnabled) {
+      sendEspCommand("ALT_ZERO");
+      if (typeof startAutoVideoRecording === "function") startAutoVideoRecording();
+    }
+
+    activeNodes.forEach(id => {
+      sendEspCommand(`LED:${id}:G`);
+      setNodeVisual(id, "lit-green");
+    });
+
+    document.getElementById("pb-diff").innerHTML = altimeterEnabled
+      ? `<span style="color:#38bdf8">📡 BMP581 pronto: sali e premi STOP in cima</span>`
+      : `<span style="color:#facc15">⏳ PRONTO: tocca il 1° pulsante (Riga 1) per far partire il tempo!</span>`;
+    return;
+  }
+
+  // 3. RAMO CON PIASTRE PARETE ATTIVE
   if (usePlates) {
     const startType = document.getElementById("plate-start-type").value;
 
@@ -634,7 +663,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return;
   }
 
-  // 3. RAMO SOLO PULSANTI / USO MANUALE (Senza piastre a parete e senza pulsanti)
+  // 4. RAMO SOLO PULSANTI / USO MANUALE
   await runOfficialIfscStartSequence(false);
 });
 
@@ -680,8 +709,6 @@ async function runOfficialIfscStartSequence(withPlates) {
     startReactionGame();
   }
 }
-
-
 // Eventi ricevuti dal Master per le Piastre Start & Top
 function handleFalseStartFromPlate(reactSec) {
   officialBeepAbort = true;
@@ -775,7 +802,6 @@ function handleFlyingStartReset() {
   playBeep(520, 0.1);
 }
 
-
 function handlePlateTopHit(exactTotalSec) {
   if (!isRunning) return;
   const validTotal = exactTotalSec > 0 ? exactTotalSec : ((performance.now() - startTime) / 1000);
@@ -801,7 +827,8 @@ document.getElementById("btn-stop").addEventListener("click", () => {
   clearInterval(delayCountdownTimer);
   sendEspCommand("DISARM_PLATES");
 
-  if (wasRunning && currentMode === "speed" && speedSubMode === "sector_rep") {
+  // In modalità Ripetizione Settore chiude subito senza alcuna finestra di conferma
+  if (currentMode === "speed" && speedSubMode === "sector_rep") {
     document.getElementById("pb-diff").textContent = altimeterEnabled
       ? "⏳ Scarico dati dal BMP581..."
       : "Tentativo fermato";
@@ -835,7 +862,6 @@ document.getElementById("btn-stop").addEventListener("click", () => {
     stopSession(false, false);
   }
 });
-
 
 document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   if (!isRunning) return;
@@ -891,7 +917,7 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
         });
         document.getElementById("pb-diff").innerHTML = `<span style="color:#22c55e">⏱️ Tempo avviato da P${nodeId}! Vai al 2° pulsante...</span>`;
       } else if (splits.length === 1) {
-        // 2° PULSANTE TOCCATO (RIGA 2): FERMA CRONOMETRO + VIDEO E SALVA IL TENTATIVO!
+        // 2° PULSANTE TOCCATO (RIGA 2): FERMA CRONOMETRO + VIDEO E SEGNA SUBITO IL TENTATIVO!
         clearInterval(timerInterval);
         const sectorDuration = parseFloat(Math.max(0.001, (performance.now() - startTime) / 1000).toFixed(3));
 
@@ -949,8 +975,6 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     handleReactionHit(nodeId, nowSec);
   }
 }
-
-
 
 function checkAltimeterHolds(alt) {
   const nowSec = (performance.now() - startTime) / 1000;
@@ -2922,7 +2946,6 @@ function renderTelemetryChart() {
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
 
-
 // === INIZIO SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===
 let videoStream = null;
 let mediaRecorder = null;
@@ -3196,6 +3219,7 @@ function setupVideoZoomAndPan(slot) {
 
 setupVideoZoomAndPan("A");
 setupVideoZoomAndPan("B");
+
 // --- SCRUBBING FLUIDO SENZA SCATTI (requestAnimationFrame + Throttled Seek) ---
 let isVideoSyncLocked = true;
 let currentVideoPlaybackRate = 1.0;
@@ -3265,45 +3289,48 @@ function bindVideoScrubber(player, seekEl, timeTagEl) {
 
 bindVideoScrubber(playerA, seekA, timeTagA);
 bindVideoScrubber(playerB, seekB, timeTagB);
+// --- DUE ROTELLE DI PRECISIONE DEDICATE (JOG WHEEL A & JOG WHEEL B) ---
+function bindJogWheel(wheelId, ridgesId, primaryPlayer, secondaryPlayer) {
+  const wheelEl = document.getElementById(wheelId);
+  const ridgesEl = document.getElementById(ridgesId);
+  if (!wheelEl) return;
 
-// --- SELETTORE A ROTAZIONE DI PRECISIONE (JOG WHEEL) ---
-const jogTrack = document.getElementById("video-jog-wheel");
-const jogRidges = document.getElementById("jog-wheel-ridges");
-
-if (jogTrack) {
   let isJogging = false;
-  let lastJogX = 0;
+  let lastX = 0;
   let ridgeOffset = 0;
 
-  jogTrack.addEventListener("pointerdown", (e) => {
+  wheelEl.addEventListener("pointerdown", (e) => {
     isJogging = true;
-    lastJogX = e.clientX;
-    if (playerA) playerA.pause();
-    if (playerB) playerB.pause();
-    jogTrack.setPointerCapture(e.pointerId);
+    lastX = e.clientX;
+    if (primaryPlayer) primaryPlayer.pause();
+    if (secondaryPlayer && isVideoSyncLocked) secondaryPlayer.pause();
+    wheelEl.setPointerCapture(e.pointerId);
   });
 
-  jogTrack.addEventListener("pointermove", (e) => {
+  wheelEl.addEventListener("pointermove", (e) => {
     if (!isJogging) return;
-    const dx = e.clientX - lastJogX;
-    lastJogX = e.clientX;
+    const dx = e.clientX - lastX;
+    lastX = e.clientX;
 
     ridgeOffset = (ridgeOffset + dx) % 40;
-    if (jogRidges) jogRidges.style.transform = `translateX(${ridgeOffset}px)`;
+    if (ridgesEl) ridgesEl.style.transform = `translateX(${ridgeOffset}px)`;
 
     const dt = dx * 0.004;
-    if (playerA && playerA.src && !isNaN(playerA.duration)) {
-      const baseA = playerA._pendingSeekTime !== undefined ? playerA._pendingSeekTime : playerA.currentTime;
-      smoothSeekPlayer(playerA, baseA + dt);
+    if (primaryPlayer && primaryPlayer.src && !isNaN(primaryPlayer.duration)) {
+      const base1 = primaryPlayer._pendingSeekTime !== undefined ? primaryPlayer._pendingSeekTime : primaryPlayer.currentTime;
+      smoothSeekPlayer(primaryPlayer, base1 + dt);
     }
-    if (playerB && playerB.src && !isNaN(playerB.duration) && isVideoSyncLocked) {
-      const baseB = playerB._pendingSeekTime !== undefined ? playerB._pendingSeekTime : playerB.currentTime;
-      smoothSeekPlayer(playerB, baseB + dt);
+    if (secondaryPlayer && secondaryPlayer.src && !isNaN(secondaryPlayer.duration) && isVideoSyncLocked) {
+      const base2 = secondaryPlayer._pendingSeekTime !== undefined ? secondaryPlayer._pendingSeekTime : secondaryPlayer.currentTime;
+      smoothSeekPlayer(secondaryPlayer, base2 + dt);
     }
   });
 
-  jogTrack.addEventListener("pointerup", () => { isJogging = false; });
+  wheelEl.addEventListener("pointerup", () => { isJogging = false; });
 }
+
+bindJogWheel("jog-wheel-a", "jog-ridges-a", playerA, playerB);
+bindJogWheel("jog-wheel-b", "jog-ridges-b", playerB, playerA);
 
 const btnLockEl = document.getElementById("btn-video-lock");
 if (btnLockEl) {
@@ -3376,4 +3403,3 @@ document.querySelectorAll(".speed-rate-btn").forEach(btn => {
   });
 });
 // === FINE SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===
-

@@ -577,7 +577,7 @@
           </select>
         </div>
 
-        <!-- Player Affiancati Video A vs Video B (con Zoom 1x/2x/3x e Pan) -->
+        <!-- Player Affiancati Video A vs Video B (con Zoom, Pan e Rotella dedicata per ciascuno) -->
         <div class="video-compare-grid">
           <div class="video-slot">
             <div class="video-slot-label" style="color:#38bdf8;">VIDEO A</div>
@@ -588,6 +588,9 @@
             <div class="video-scrubber-box">
               <span id="time-video-a" class="video-time-tag">0.00s</span>
               <input type="range" id="seek-video-a" min="0" max="100" step="0.01" value="0" />
+              <div id="jog-wheel-a" class="jog-wheel-track" style="height:28px; margin-top:4px;" title="Ruota precisione Video A">
+                <div id="jog-ridges-a" class="jog-wheel-ridges"></div>
+              </div>
             </div>
           </div>
 
@@ -600,19 +603,10 @@
             <div class="video-scrubber-box">
               <span id="time-video-b" class="video-time-tag">0.00s</span>
               <input type="range" id="seek-video-b" min="0" max="100" step="0.01" value="0" />
+              <div id="jog-wheel-b" class="jog-wheel-track" style="height:28px; margin-top:4px;" title="Ruota precisione Video B">
+                <div id="jog-ridges-b" class="jog-wheel-ridges"></div>
+              </div>
             </div>
-          </div>
-        </div>
-
-        <!-- Selettore a Rotazione di Precisione (Jog Wheel) -->
-        <div class="jog-wheel-container">
-          <div style="display:flex; justify-content:space-between; font-size:0.72rem; color:var(--text-muted); margin-bottom:4px;">
-            <span>⏪ Riavvolgi Fine</span>
-            <strong style="color:#38bdf8;">🎛️ ROTELLA PRECISIONE FOTOGRAMMI</strong>
-            <span>Avanza Fine ⏩</span>
-          </div>
-          <div id="video-jog-wheel" class="jog-wheel-track">
-            <div id="jog-wheel-ridges" class="jog-wheel-ridges"></div>
           </div>
         </div>
 
