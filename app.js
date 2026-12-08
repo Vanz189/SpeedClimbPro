@@ -271,6 +271,8 @@ document.getElementById("mode-speed-btn").addEventListener("click", () => {
   document.getElementById("mode-sector-rep-btn").classList.remove("active");
   document.getElementById("mode-react-btn").classList.remove("active");
   document.getElementById("sector-rep-panel").classList.add("hidden");
+  document.getElementById("save-panel").classList.add("hidden");
+  document.getElementById("splits-table").closest(".card").classList.remove("hidden");
   if (platesEnabled) document.getElementById("plates-control-box").classList.remove("hidden");
   document.getElementById("react-options").classList.add("hidden");
   document.getElementById("vs-scoreboard").classList.add("hidden");
@@ -287,10 +289,11 @@ document.getElementById("mode-sector-rep-btn").addEventListener("click", () => {
   document.getElementById("mode-react-btn").classList.remove("active");
   document.getElementById("sector-rep-panel").classList.remove("hidden");
   document.getElementById("plates-control-box").classList.add("hidden");
+  document.getElementById("save-panel").classList.add("hidden");
+  document.getElementById("splits-table").closest(".card").classList.add("hidden");
   document.getElementById("react-options").classList.add("hidden");
   document.getElementById("vs-scoreboard").classList.add("hidden");
   document.getElementById("standard-timer-display").classList.remove("hidden");
-  document.getElementById("splits-title").textContent = "Dettaglio Salita & BMP581";
   if (typeof syncAthleteSectorLines === "function") syncAthleteSectorLines();
 });
 
@@ -301,10 +304,13 @@ document.getElementById("mode-react-btn").addEventListener("click", () => {
   document.getElementById("mode-speed-btn").classList.remove("active");
   document.getElementById("mode-sector-rep-btn").classList.remove("active");
   document.getElementById("sector-rep-panel").classList.add("hidden");
+  document.getElementById("save-panel").classList.add("hidden");
+  document.getElementById("splits-table").closest(".card").classList.remove("hidden");
   document.getElementById("plates-control-box").classList.add("hidden");
   document.getElementById("react-options").classList.remove("hidden");
   document.getElementById("splits-title").textContent = "Tempi di Reazione";
 });
+
 
 document.getElementById("toggle-plates").addEventListener("change", (e) => {
   platesEnabled = e.target.checked;
@@ -790,8 +796,8 @@ document.getElementById("btn-stop").addEventListener("click", () => {
 
   if (wasRunning && currentMode === "speed" && speedSubMode === "sector_rep") {
     document.getElementById("pb-diff").textContent = altimeterEnabled
-      ? "Tentativo fermato (in attesa dati BMP581)"
-      : "Tentativo Ripetizione Settore fermato";
+      ? "⏳ Scarico dati dal BMP581..."
+      : "Tentativo fermato";
     stopSession(false, false);
     return;
   }
@@ -822,6 +828,7 @@ document.getElementById("btn-stop").addEventListener("click", () => {
     stopSession(false, false);
   }
 });
+
 
 document.getElementById("btn-slip-penalty").addEventListener("click", () => {
   if (!isRunning) return;
@@ -1138,6 +1145,11 @@ function stopSession(completed, isSlipPenalty = false) {
   document.getElementById("btn-start").classList.remove("hidden");
   document.getElementById("running-controls").classList.add("hidden");
 
+  if (currentMode === "speed" && speedSubMode === "sector_rep") {
+    document.getElementById("save-panel").classList.add("hidden");
+    return;
+  }
+
   const finalTime = parseFloat(document.getElementById("main-clock").textContent);
 
   if (completed && splits.length > 0) {
@@ -1167,6 +1179,7 @@ function stopSession(completed, isSlipPenalty = false) {
     if (liveBpm > 0) startHeartRateRecovery(liveBpm);
   }
 }
+
 
 function startHeartRateRecovery(peakBpm) {
   let sec = 60;
