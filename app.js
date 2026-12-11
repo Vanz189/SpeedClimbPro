@@ -2698,7 +2698,6 @@ function evaluateSectorRepetitionFromSamples() {
 
   if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(true, bestInRun.timeSec);
 }
-
 function ingestAltimeterBatch(payload) {
   altBatchAlreadyFinalized = false;
   const harnessH = getActiveHarnessHeight();
@@ -2723,7 +2722,6 @@ function trimDescentSamples(samplesArr) {
       peakIdx = i;
     }
   }
-  // Mantiene fino al picco massimo + 2 campioni di assestamento, tagliando la calata/discesa
   const endIdx = Math.min(samplesArr.length - 1, peakIdx + 2);
   return endIdx >= 2 ? samplesArr.slice(0, endIdx + 1) : samplesArr;
 }
@@ -2744,7 +2742,7 @@ function finalizeAltimeterBatch() {
   telemetrySamples.sort((a, b) => a.t - b.t);
   telemetrySamples = trimDescentSamples(telemetrySamples);
   computeVerticalVelocities(telemetrySamples);
-  populateTelemetryRunSelectors();
+  populateTelemetryRunSelectors(true);
   renderTelemetryView();
   evaluateSectorRepetitionFromSamples();
 
@@ -2753,7 +2751,6 @@ function finalizeAltimeterBatch() {
   }
 }
 
-// Ricampiona l'altezza su intervalli fissi da 0.15s e calcola una velocità perfettamente liscia
 function computeVerticalVelocities(samplesArr) {
   if (!samplesArr || samplesArr.length < 2) return;
 
@@ -2762,7 +2759,6 @@ function computeVerticalVelocities(samplesArr) {
   const totalDur = tEnd - tStart;
   if (totalDur <= 0.05) return;
 
-  // 1. Ricampionamento regolare ogni 0.15s per eliminare pacchetti BLE ravvicinati
   const step = 0.15;
   const regGrid = [];
   let srcIdx = 0;
@@ -2780,7 +2776,6 @@ function computeVerticalVelocities(samplesArr) {
     regGrid.push({ t, h: hInterp, v: 0 });
   }
 
-  // 2. Derivata centrata ampia (finestra 0.60s) sulla griglia regolare
   for (let i = 0; i < regGrid.length; i++) {
     const i0 = Math.max(0, i - 2);
     const i1 = Math.min(regGrid.length - 1, i + 2);
@@ -2789,7 +2784,6 @@ function computeVerticalVelocities(samplesArr) {
     regGrid[i].v = dt > 0.05 ? Math.max(0, dh / dt) : 0;
   }
 
-  // 3. Doppio passaggio filtro passa-basso (avanti + indietro)
   const alpha = 0.25;
   for (let i = 1; i < regGrid.length; i++) {
     regGrid[i].v = alpha * regGrid[i].v + (1 - alpha) * regGrid[i - 1].v;
@@ -2798,7 +2792,6 @@ function computeVerticalVelocities(samplesArr) {
     regGrid[i].v = alpha * regGrid[i].v + (1 - alpha) * regGrid[i + 1].v;
   }
 
-  // 4. Riporta i valori lisci sui campioni originali
   let gIdx = 0;
   for (let i = 0; i < samplesArr.length; i++) {
     const t = samplesArr[i].t;
@@ -2815,6 +2808,71 @@ function computeVerticalVelocities(samplesArr) {
   }
 }
 
+function interpolateTimeAtHeight(targetH, samplesArr = telemetrySamples) {
+  if (!samplesArr || samplesArr.length === 0) return null;
+  for (let i = 1; i < samplesArr.length; i++) {
+    const p0 = samplesArr[i - 1];
+    const p1 = samplesArr[i];
+    if (p0.h <= targetH && p1.h >= targetH) {
+      const dh = p1.h - p0.h;
+      if (dh <= 0.0001) return p1.t;
+      const ratio = (targetH - p0.h) / dh;
+      return p0.t + ratio * (p1.t - p0.t);
+    }
+  }
+  return null;
+}
+
+function computeSectorSplitsForRun(samplesArr, sortedHolds) {
+  if (!samplesArr || samplesArr.length < 2) return [];
+  let prevH = 0;
+  let prevT = 0;
+  return sortedHolds.map(hold => {
+    const tAtHold = interpolateTimeAtHeight(hold.height, samplesArr);
+    if (tAtHold === null) return null;
+    const dt = Math.max(0.001, tAtHold - prevT);
+    const dh = Math.max(0.01, hold.height - prevH);
+    const speed = dh / dt;
+    prevH = hold.height;
+    prevT = tAtHold;
+    return { t: tAtHold, dt, speed };
+  });
+}
+
+function populateTelemetryRunSelectors(forceLive = false) {
+  const selA = document.getElementById("select-telemetry-run-a");
+  const selB = document.getElementById("select-telemetry-run-b");
+  if (!selA || !selB) return;
+
+  const prevA = selA.value;
+  const prevB = selB.value;
+  const teleRuns = currentRunsHistory.filter(r => r.telemetry && r.telemetry.length >= 2);
+
+  const opts = teleRuns.map((r, idx) => {
+    const d = new Date(r.timestamp).toLocaleDateString();
+    return `<option value="${idx}">${r.totalTime.toFixed(3)}s (${d})</option>`;
+  }).join("");
+
+  const hasLive = telemetrySamples && telemetrySamples.length >= 2;
+  selA.innerHTML = (hasLive ? `<option value="live">📡 Ultima Salita Live</option>` : "") + opts;
+  if (!selA.innerHTML) selA.innerHTML = `<option value="live">📡 Nessuna salita BMP581</option>`;
+  selB.innerHTML = `<option value="">-- Confronta con --</option>` + opts;
+
+  if (forceLive && hasLive) {
+    selA.value = "live";
+  } else if (prevA && Array.from(selA.options).some(o => o.value === prevA)) {
+    selA.value = prevA;
+  } else if (hasLive) {
+    selA.value = "live";
+  }
+
+  if (prevB && Array.from(selB.options).some(o => o.value === prevB)) selB.value = prevB;
+}
+
+const selTelA = document.getElementById("select-telemetry-run-a");
+const selTelB = document.getElementById("select-telemetry-run-b");
+if (selTelA) selTelA.addEventListener("change", renderTelemetryView);
+if (selTelB) selTelB.addEventListener("change", renderTelemetryView);
 function getSelectedTelemetryData(selectorValue) {
   if (selectorValue === "live") {
     const trimmedLive = trimDescentSamples(telemetrySamples.map(p => ({ ...p })));
@@ -2866,6 +2924,7 @@ function renderTelemetryView() {
   document.getElementById("tel-avg-speed").textContent = avgSpeed.toFixed(2) + " m/s";
   document.getElementById("tel-max-speed").textContent = maxSpeed.toFixed(2) + " m/s";
   document.getElementById("tel-total-height").textContent = maxHeightReached.toFixed(2) + " m";
+
   const splitsA = computeSectorSplitsForRun(activeSamples, sortedHolds);
   const splitsB = dataB.samples.length >= 2 ? computeSectorSplitsForRun(dataB.samples, sortedHolds) : [];
   const allHistoricalRuns = currentRunsHistory.filter(r => r.telemetry && r.telemetry.length >= 2 && r.outcome === "Valida");
@@ -2998,7 +3057,6 @@ function renderTelemetryChart(samplesArr = telemetrySamples, hrTrace = liveHrTra
     });
   }
 
-
   telemetryChart = new Chart(ctx, {
     type: "line",
     data: {
@@ -3019,7 +3077,6 @@ function renderTelemetryChart(samplesArr = telemetrySamples, hrTrace = liveHrTra
   });
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581, FILTRO VELOCITÀ & F1 ===
-
 
 
 
