@@ -2715,6 +2715,19 @@ function ingestAltimeterBatch(payload) {
   }
 }
 
+function trimDescentSamples(samplesArr) {
+  if (!samplesArr || samplesArr.length < 4) return samplesArr;
+  let peakIdx = 0;
+  for (let i = 1; i < samplesArr.length; i++) {
+    if (samplesArr[i].h > samplesArr[peakIdx].h) {
+      peakIdx = i;
+    }
+  }
+  // Mantiene fino al picco massimo + 2 campioni di assestamento, tagliando la calata/discesa
+  const endIdx = Math.min(samplesArr.length - 1, peakIdx + 2);
+  return endIdx >= 2 ? samplesArr.slice(0, endIdx + 1) : samplesArr;
+}
+
 function finalizeAltimeterBatch() {
   if (typeof altDumpTimeout !== "undefined") clearTimeout(altDumpTimeout);
   if (altBatchAlreadyFinalized) return;
@@ -2729,6 +2742,7 @@ function finalizeAltimeterBatch() {
   }
 
   telemetrySamples.sort((a, b) => a.t - b.t);
+  telemetrySamples = trimDescentSamples(telemetrySamples);
   computeVerticalVelocities(telemetrySamples);
   populateTelemetryRunSelectors();
   renderTelemetryView();
@@ -2739,26 +2753,40 @@ function finalizeAltimeterBatch() {
   }
 }
 
-// Filtro Digitale Anti-Rumore (Media Mobile Centrata + Smoothing Passa-Basso) per velocità fluida
+// Filtro Gaussiano Centrato a 9 punti + Doppio Passaggio EMA per eliminare gli sbalzi
 function computeVerticalVelocities(samplesArr) {
   if (!samplesArr || samplesArr.length < 2) return;
   const rawVel = new Array(samplesArr.length).fill(0);
 
   for (let i = 0; i < samplesArr.length; i++) {
-    const iStart = Math.max(0, i - 2);
-    const iEnd = Math.min(samplesArr.length - 1, i + 2);
+    const iStart = Math.max(0, i - 4);
+    const iEnd = Math.min(samplesArr.length - 1, i + 4);
     const dt = samplesArr[iEnd].t - samplesArr[iStart].t;
     const dh = samplesArr[iEnd].h - samplesArr[iStart].h;
-    rawVel[i] = dt > 0.02 ? Math.max(0, dh / dt) : 0;
+    rawVel[i] = dt > 0.04 ? Math.max(0, dh / dt) : 0;
   }
 
-  let ema = rawVel[0];
-  const alpha = 0.35;
+  // Passaggio avanti
+  const forward = new Array(samplesArr.length).fill(0);
+  forward[0] = rawVel[0];
+  const alpha = 0.24;
+  for (let i = 1; i < samplesArr.length; i++) {
+    forward[i] = alpha * rawVel[i] + (1 - alpha) * forward[i - 1];
+  }
+
+  // Passaggio all'indietro (zero sfasamento temporale!)
+  const backward = new Array(samplesArr.length).fill(0);
+  backward[samplesArr.length - 1] = forward[samplesArr.length - 1];
+  for (let i = samplesArr.length - 2; i >= 0; i--) {
+    backward[i] = alpha * forward[i] + (1 - alpha) * backward[i + 1];
+  }
+
   for (let i = 0; i < samplesArr.length; i++) {
-    ema = alpha * rawVel[i] + (1 - alpha) * ema;
-    samplesArr[i].v = parseFloat(ema.toFixed(3));
+    samplesArr[i].v = parseFloat(backward[i].toFixed(3));
   }
 }
+
+
 
 function interpolateTimeAtHeight(targetH, samplesArr = telemetrySamples) {
   if (!samplesArr || samplesArr.length === 0) return null;
@@ -3308,10 +3336,15 @@ const seekB = document.getElementById("seek-video-b");
 const timeTagA = document.getElementById("time-video-a");
 const timeTagB = document.getElementById("time-video-b");
 
+function wrapLoopTime(timeSec, duration) {
+  if (!duration || isNaN(duration) || duration <= 0) return 0;
+  return ((timeSec % duration) + duration) % duration;
+}
+
 function smoothSeekPlayer(player, targetTime) {
   if (!player || !player.src || isNaN(player.duration)) return;
-  const clamped = Math.max(0, Math.min(player.duration, targetTime));
-  player._pendingSeekTime = clamped;
+  const wrapped = wrapLoopTime(targetTime, player.duration);
+  player._pendingSeekTime = wrapped;
   if (player._seekRafScheduled) return;
 
   player._seekRafScheduled = true;
@@ -3322,6 +3355,8 @@ function smoothSeekPlayer(player, targetTime) {
     }
   });
 }
+
+
 
 function bindVideoScrubber(player, seekEl, timeTagEl) {
   if (!player || !seekEl) return;

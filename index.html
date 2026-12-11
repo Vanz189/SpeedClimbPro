@@ -416,23 +416,9 @@
       <!-- SOTTO-SCHEDA 1: TELEMETRIA ALTIMETRO BMP581 & CONFRONTO F1 -->
       <div id="analysis-telemetry-view">
         <div class="card">
-          <div class="card-header" style="flex-wrap:wrap; gap:6px;">
-            <h3>Curva Telemetria</h3>
-            <div style="display:flex; gap:10px; font-size:0.78rem; font-weight:700;">
-              <label style="display:flex; align-items:center; gap:4px; color:#3b82f6; cursor:pointer;">
-                <input type="checkbox" id="chk-chart-alt" checked style="width:auto; margin:0;" /> Quota
-              </label>
-              <label style="display:flex; align-items:center; gap:4px; color:#22c55e; cursor:pointer;">
-                <input type="checkbox" id="chk-chart-vel" checked style="width:auto; margin:0;" /> Velocità
-              </label>
-              <label style="display:flex; align-items:center; gap:4px; color:#ef4444; cursor:pointer;">
-                <input type="checkbox" id="chk-chart-hr" checked style="width:auto; margin:0;" /> BPM
-              </label>
-            </div>
+          <div class="card-header">
+            <h3>📈 Telemetria Salita & Confronto F1</h3>
           </div>
-          <canvas id="telemetry-chart" height="220"></canvas>
-        </div>
-
 
           <!-- Selettori Salita Riferimento vs Salita Confronto -->
           <div class="form-row" style="margin-bottom:8px;">
@@ -483,8 +469,10 @@
           </div>
         </div>
 
+        <!-- GRAFICO TELEMETRIA POSIZIONATO QUI SOTTO -->
         <div class="card">
           <h3>Curva Quota (m), Velocità (m/s) & Battiti (BPM)</h3>
+          <p class="hint" style="margin-bottom:6px;">Tocca le voci nella legenda per mostrare o nascondere le singole curve:</p>
           <canvas id="telemetry-chart" height="220"></canvas>
         </div>
       </div>
@@ -513,6 +501,7 @@
       </div>
     </main>
     <!-- === FINE SEZIONE 5: VISTA ANALISI (TELEMETRIA BMP581 + STORICO) === -->
+
 
 
     <!-- === INIZIO SEZIONE 6: VISTA IMPOSTAZIONI A MENU A TENDINA === -->
