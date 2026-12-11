@@ -2753,107 +2753,79 @@ function finalizeAltimeterBatch() {
   }
 }
 
-// Filtro Gaussiano Centrato a 9 punti + Doppio Passaggio EMA per eliminare gli sbalzi
+// Ricampiona l'altezza su intervalli fissi da 0.15s e calcola una velocità perfettamente liscia
 function computeVerticalVelocities(samplesArr) {
   if (!samplesArr || samplesArr.length < 2) return;
-  const rawVel = new Array(samplesArr.length).fill(0);
 
-  for (let i = 0; i < samplesArr.length; i++) {
-    const iStart = Math.max(0, i - 4);
-    const iEnd = Math.min(samplesArr.length - 1, i + 4);
-    const dt = samplesArr[iEnd].t - samplesArr[iStart].t;
-    const dh = samplesArr[iEnd].h - samplesArr[iStart].h;
-    rawVel[i] = dt > 0.04 ? Math.max(0, dh / dt) : 0;
-  }
+  const tStart = samplesArr[0].t;
+  const tEnd = samplesArr[samplesArr.length - 1].t;
+  const totalDur = tEnd - tStart;
+  if (totalDur <= 0.05) return;
 
-  // Passaggio avanti
-  const forward = new Array(samplesArr.length).fill(0);
-  forward[0] = rawVel[0];
-  const alpha = 0.24;
-  for (let i = 1; i < samplesArr.length; i++) {
-    forward[i] = alpha * rawVel[i] + (1 - alpha) * forward[i - 1];
-  }
+  // 1. Ricampionamento regolare ogni 0.15s per eliminare pacchetti BLE ravvicinati
+  const step = 0.15;
+  const regGrid = [];
+  let srcIdx = 0;
 
-  // Passaggio all'indietro (zero sfasamento temporale!)
-  const backward = new Array(samplesArr.length).fill(0);
-  backward[samplesArr.length - 1] = forward[samplesArr.length - 1];
-  for (let i = samplesArr.length - 2; i >= 0; i--) {
-    backward[i] = alpha * forward[i] + (1 - alpha) * backward[i + 1];
-  }
-
-  for (let i = 0; i < samplesArr.length; i++) {
-    samplesArr[i].v = parseFloat(backward[i].toFixed(3));
-  }
-}
-
-
-
-function interpolateTimeAtHeight(targetH, samplesArr = telemetrySamples) {
-  if (!samplesArr || samplesArr.length === 0) return null;
-  for (let i = 1; i < samplesArr.length; i++) {
-    const p0 = samplesArr[i - 1];
-    const p1 = samplesArr[i];
-    if (p0.h <= targetH && p1.h >= targetH) {
-      const dh = p1.h - p0.h;
-      if (dh <= 0.0001) return p1.t;
-      const ratio = (targetH - p0.h) / dh;
-      return p0.t + ratio * (p1.t - p0.t);
+  for (let t = tStart; t <= tEnd + 0.001; t += step) {
+    while (srcIdx < samplesArr.length - 2 && samplesArr[srcIdx + 1].t < t) {
+      srcIdx++;
     }
+    const p0 = samplesArr[srcIdx];
+    const p1 = samplesArr[Math.min(samplesArr.length - 1, srcIdx + 1)];
+    const span = p1.t - p0.t;
+    const hInterp = span > 0.0001
+      ? p0.h + ((t - p0.t) / span) * (p1.h - p0.h)
+      : p0.h;
+    regGrid.push({ t, h: hInterp, v: 0 });
   }
-  return null;
+
+  // 2. Derivata centrata ampia (finestra 0.60s) sulla griglia regolare
+  for (let i = 0; i < regGrid.length; i++) {
+    const i0 = Math.max(0, i - 2);
+    const i1 = Math.min(regGrid.length - 1, i + 2);
+    const dt = regGrid[i1].t - regGrid[i0].t;
+    const dh = regGrid[i1].h - regGrid[i0].h;
+    regGrid[i].v = dt > 0.05 ? Math.max(0, dh / dt) : 0;
+  }
+
+  // 3. Doppio passaggio filtro passa-basso (avanti + indietro)
+  const alpha = 0.25;
+  for (let i = 1; i < regGrid.length; i++) {
+    regGrid[i].v = alpha * regGrid[i].v + (1 - alpha) * regGrid[i - 1].v;
+  }
+  for (let i = regGrid.length - 2; i >= 0; i--) {
+    regGrid[i].v = alpha * regGrid[i].v + (1 - alpha) * regGrid[i + 1].v;
+  }
+
+  // 4. Riporta i valori lisci sui campioni originali
+  let gIdx = 0;
+  for (let i = 0; i < samplesArr.length; i++) {
+    const t = samplesArr[i].t;
+    while (gIdx < regGrid.length - 2 && regGrid[gIdx + 1].t < t) {
+      gIdx++;
+    }
+    const g0 = regGrid[gIdx];
+    const g1 = regGrid[Math.min(regGrid.length - 1, gIdx + 1)];
+    const span = g1.t - g0.t;
+    const vSmooth = span > 0.0001
+      ? g0.v + ((t - g0.t) / span) * (g1.v - g0.v)
+      : g0.v;
+    samplesArr[i].v = parseFloat(Math.max(0, vSmooth).toFixed(3));
+  }
 }
-function computeSectorSplitsForRun(samplesArr, sortedHolds) {
-  if (!samplesArr || samplesArr.length < 2) return [];
-  let prevH = 0;
-  let prevT = 0;
-  return sortedHolds.map(hold => {
-    const tAtHold = interpolateTimeAtHeight(hold.height, samplesArr);
-    if (tAtHold === null) return null;
-    const dt = Math.max(0.001, tAtHold - prevT);
-    const dh = Math.max(0.01, hold.height - prevH);
-    const speed = dh / dt;
-    prevH = hold.height;
-    prevT = tAtHold;
-    return { t: tAtHold, dt, speed };
-  });
-}
-
-function populateTelemetryRunSelectors() {
-  const selA = document.getElementById("select-telemetry-run-a");
-  const selB = document.getElementById("select-telemetry-run-b");
-  if (!selA || !selB) return;
-
-  const prevA = selA.value;
-  const prevB = selB.value;
-  const teleRuns = currentRunsHistory.filter(r => r.telemetry && r.telemetry.length >= 2);
-
-  const opts = teleRuns.map((r, idx) => {
-    const d = new Date(r.timestamp).toLocaleDateString();
-    return `<option value="${idx}">${r.totalTime.toFixed(3)}s (${d})</option>`;
-  }).join("");
-
-  selA.innerHTML = (telemetrySamples.length >= 2 ? `<option value="live">📡 Ultima Salita Live</option>` : "") + opts;
-  if (!selA.innerHTML) selA.innerHTML = `<option value="live">📡 Nessuna salita BMP581</option>`;
-  selB.innerHTML = `<option value="">-- Confronta con --</option>` + opts;
-
-  if (prevA && Array.from(selA.options).some(o => o.value === prevA)) selA.value = prevA;
-  if (prevB && Array.from(selB.options).some(o => o.value === prevB)) selB.value = prevB;
-}
-
-const selTelA = document.getElementById("select-telemetry-run-a");
-const selTelB = document.getElementById("select-telemetry-run-b");
-if (selTelA) selTelA.addEventListener("change", renderTelemetryView);
-if (selTelB) selTelB.addEventListener("change", renderTelemetryView);
 
 function getSelectedTelemetryData(selectorValue) {
   if (selectorValue === "live") {
-    return { samples: telemetrySamples, hrTrace: liveHrTrace };
+    const trimmedLive = trimDescentSamples(telemetrySamples.map(p => ({ ...p })));
+    computeVerticalVelocities(trimmedLive);
+    return { samples: trimmedLive, hrTrace: liveHrTrace };
   }
   const idx = parseInt(selectorValue);
   const teleRuns = currentRunsHistory.filter(r => r.telemetry && r.telemetry.length >= 2);
   const run = teleRuns[idx];
   if (!run) return { samples: [], hrTrace: [] };
-  const cloned = run.telemetry.map(p => ({ ...p }));
+  const cloned = trimDescentSamples(run.telemetry.map(p => ({ ...p })));
   computeVerticalVelocities(cloned);
   return { samples: cloned, hrTrace: run.hrTrace || [] };
 }
@@ -3222,11 +3194,17 @@ window.loadVideoIntoPlayer = (slot, vidId) => {
 
   if (sel && sel.value !== vidId) sel.value = vidId;
   resetVideoZoomPan(slot);
+  delete player._virtualTime;
+  delete player._targetSeekTime;
+
   if (!clip) {
     player.removeAttribute("src");
     player.load();
     return;
   }
+  player.loop = true;
+  player.muted = true;
+  player.playsInline = true;
   player.src = clip.url;
   player.playbackRate = currentVideoPlaybackRate;
   player.load();
@@ -3261,7 +3239,6 @@ if (clearVidsBtn) {
   });
 }
 
-// --- ZOOM (1x / 2x / 3x) E PAN (TRASCINAMENTO INQUADRATURA ZOOMATA) ---
 const videoZoomState = {
   A: { scale: 1, x: 0, y: 0 },
   B: { scale: 1, x: 0, y: 0 }
@@ -3290,11 +3267,7 @@ function setupVideoZoomAndPan(slot) {
     const st = videoZoomState[slot];
     if (st.scale === 1) st.scale = 2;
     else if (st.scale === 2) st.scale = 3;
-    else {
-      st.scale = 1;
-      st.x = 0;
-      st.y = 0;
-    }
+    else { st.scale = 1; st.x = 0; st.y = 0; }
     btn.textContent = `🔍 ${st.scale}x`;
     applyVideoTransform(slot);
   });
@@ -3324,8 +3297,6 @@ function setupVideoZoomAndPan(slot) {
 
 setupVideoZoomAndPan("A");
 setupVideoZoomAndPan("B");
-
-// --- SCRUBBING FLUIDO SENZA SCATTI (requestAnimationFrame + Throttled Seek) ---
 let isVideoSyncLocked = true;
 let currentVideoPlaybackRate = 1.0;
 
@@ -3341,59 +3312,77 @@ function wrapLoopTime(timeSec, duration) {
   return ((timeSec % duration) + duration) % duration;
 }
 
-function smoothSeekPlayer(player, targetTime) {
-  if (!player || !player.src || isNaN(player.duration)) return;
+// Seek anti-coda pilotato dall'evento 'seeked' (zero scatti su Safari/iPhone)
+function queueSmoothVideoSeek(player, targetTime, seekEl, timeTagEl) {
+  if (!player || !player.src || isNaN(player.duration) || player.duration <= 0) return;
   const wrapped = wrapLoopTime(targetTime, player.duration);
-  player._pendingSeekTime = wrapped;
-  if (player._seekRafScheduled) return;
+  player._virtualTime = wrapped;
+  player._targetSeekTime = wrapped;
 
-  player._seekRafScheduled = true;
-  requestAnimationFrame(() => {
-    player._seekRafScheduled = false;
-    if (!player.seeking && player._pendingSeekTime !== undefined) {
-      player.currentTime = player._pendingSeekTime;
-    }
-  });
+  if (seekEl && !seekEl.dataset.dragging) seekEl.value = wrapped;
+  if (timeTagEl) timeTagEl.textContent = wrapped.toFixed(2) + "s";
+
+  if (!player._isSeekingNow) {
+    player._isSeekingNow = true;
+    player.currentTime = wrapped;
+  }
 }
-
-
 
 function bindVideoScrubber(player, seekEl, timeTagEl) {
   if (!player || !seekEl) return;
+
   player.addEventListener("loadedmetadata", () => {
+    player.loop = true;
     seekEl.max = player.duration || 10;
     seekEl.value = 0;
+    player._virtualTime = 0;
     if (timeTagEl) timeTagEl.textContent = "0.00s";
   });
-  player.addEventListener("timeupdate", () => {
-    if (!seekEl.dataset.dragging) {
-      seekEl.value = player.currentTime;
-    }
-    if (timeTagEl) timeTagEl.textContent = player.currentTime.toFixed(2) + "s";
-  });
+
   player.addEventListener("seeked", () => {
-    if (player._pendingSeekTime !== undefined && Math.abs(player.currentTime - player._pendingSeekTime) > 0.02) {
-      player.currentTime = player._pendingSeekTime;
+    if (player._targetSeekTime !== undefined && Math.abs(player.currentTime - player._targetSeekTime) > 0.015) {
+      player.currentTime = player._targetSeekTime;
+    } else {
+      player._isSeekingNow = false;
     }
   });
+
+  player.addEventListener("timeupdate", () => {
+    if (!player.paused) {
+      player._virtualTime = player.currentTime;
+      if (!seekEl.dataset.dragging) seekEl.value = player.currentTime;
+      if (timeTagEl) timeTagEl.textContent = player.currentTime.toFixed(2) + "s";
+    }
+  });
+
+  // Fallback loop se il browser ignora player.loop su blob locali
+  player.addEventListener("ended", () => {
+    if (player.loop) {
+      player.currentTime = 0;
+      player.play().catch(() => {});
+    }
+  });
+
   seekEl.addEventListener("input", () => {
     seekEl.dataset.dragging = "1";
     player.pause();
-    const prevTime = player._pendingSeekTime !== undefined ? player._pendingSeekTime : player.currentTime;
+    const prevTime = player._virtualTime !== undefined ? player._virtualTime : player.currentTime;
     const newTime = parseFloat(seekEl.value);
     const delta = newTime - prevTime;
-    smoothSeekPlayer(player, newTime);
-    if (timeTagEl) timeTagEl.textContent = newTime.toFixed(2) + "s";
+    queueSmoothVideoSeek(player, newTime, seekEl, timeTagEl);
 
     if (isVideoSyncLocked) {
       const otherPlayer = (player === playerA) ? playerB : playerA;
+      const otherSeek = (player === playerA) ? seekB : seekA;
+      const otherTag = (player === playerA) ? timeTagB : timeTagA;
       if (otherPlayer && otherPlayer.src && !isNaN(otherPlayer.duration)) {
         otherPlayer.pause();
-        const otherBase = otherPlayer._pendingSeekTime !== undefined ? otherPlayer._pendingSeekTime : otherPlayer.currentTime;
-        smoothSeekPlayer(otherPlayer, otherBase + delta);
+        const otherBase = otherPlayer._virtualTime !== undefined ? otherPlayer._virtualTime : otherPlayer.currentTime;
+        queueSmoothVideoSeek(otherPlayer, otherBase + delta, otherSeek, otherTag);
       }
     }
   });
+
   seekEl.addEventListener("change", () => {
     delete seekEl.dataset.dragging;
   });
@@ -3401,8 +3390,8 @@ function bindVideoScrubber(player, seekEl, timeTagEl) {
 
 bindVideoScrubber(playerA, seekA, timeTagA);
 bindVideoScrubber(playerB, seekB, timeTagB);
-// --- DUE ROTELLE DI PRECISIONE DEDICATE (JOG WHEEL A & JOG WHEEL B) ---
-function bindJogWheel(wheelId, ridgesId, primaryPlayer, secondaryPlayer) {
+
+function bindJogWheel(wheelId, ridgesId, primaryPlayer, primarySeek, primaryTag, secondaryPlayer, secondarySeek, secondaryTag) {
   const wheelEl = document.getElementById(wheelId);
   const ridgesEl = document.getElementById(ridgesId);
   if (!wheelEl) return;
@@ -3414,8 +3403,14 @@ function bindJogWheel(wheelId, ridgesId, primaryPlayer, secondaryPlayer) {
   wheelEl.addEventListener("pointerdown", (e) => {
     isJogging = true;
     lastX = e.clientX;
-    if (primaryPlayer) primaryPlayer.pause();
-    if (secondaryPlayer && isVideoSyncLocked) secondaryPlayer.pause();
+    if (primaryPlayer) {
+      primaryPlayer.pause();
+      if (primaryPlayer._virtualTime === undefined) primaryPlayer._virtualTime = primaryPlayer.currentTime;
+    }
+    if (secondaryPlayer && isVideoSyncLocked) {
+      secondaryPlayer.pause();
+      if (secondaryPlayer._virtualTime === undefined) secondaryPlayer._virtualTime = secondaryPlayer.currentTime;
+    }
     wheelEl.setPointerCapture(e.pointerId);
   });
 
@@ -3427,22 +3422,23 @@ function bindJogWheel(wheelId, ridgesId, primaryPlayer, secondaryPlayer) {
     ridgeOffset = (ridgeOffset + dx) % 40;
     if (ridgesEl) ridgesEl.style.transform = `translateX(${ridgeOffset}px)`;
 
-    const dt = dx * 0.004;
+    const dt = dx * 0.005;
     if (primaryPlayer && primaryPlayer.src && !isNaN(primaryPlayer.duration)) {
-      const base1 = primaryPlayer._pendingSeekTime !== undefined ? primaryPlayer._pendingSeekTime : primaryPlayer.currentTime;
-      smoothSeekPlayer(primaryPlayer, base1 + dt);
+      const base1 = primaryPlayer._virtualTime !== undefined ? primaryPlayer._virtualTime : primaryPlayer.currentTime;
+      queueSmoothVideoSeek(primaryPlayer, base1 + dt, primarySeek, primaryTag);
     }
     if (secondaryPlayer && secondaryPlayer.src && !isNaN(secondaryPlayer.duration) && isVideoSyncLocked) {
-      const base2 = secondaryPlayer._pendingSeekTime !== undefined ? secondaryPlayer._pendingSeekTime : secondaryPlayer.currentTime;
-      smoothSeekPlayer(secondaryPlayer, base2 + dt);
+      const base2 = secondaryPlayer._virtualTime !== undefined ? secondaryPlayer._virtualTime : secondaryPlayer.currentTime;
+      queueSmoothVideoSeek(secondaryPlayer, base2 + dt, secondarySeek, secondaryTag);
     }
   });
 
   wheelEl.addEventListener("pointerup", () => { isJogging = false; });
+  wheelEl.addEventListener("pointercancel", () => { isJogging = false; });
 }
 
-bindJogWheel("jog-wheel-a", "jog-ridges-a", playerA, playerB);
-bindJogWheel("jog-wheel-b", "jog-ridges-b", playerB, playerA);
+bindJogWheel("jog-wheel-a", "jog-ridges-a", playerA, seekA, timeTagA, playerB, seekB, timeTagB);
+bindJogWheel("jog-wheel-b", "jog-ridges-b", playerB, seekB, timeTagB, playerA, seekA, timeTagA);
 
 const btnLockEl = document.getElementById("btn-video-lock");
 if (btnLockEl) {
@@ -3460,70 +3456,40 @@ if (btnLockEl) {
   });
 }
 
-// Loop continuo sincronizzato anche con video di durata diversa
-let syncLoopRafId = null;
-
-function keepVideosInSyncLoop() {
-  if (!isVideoSyncLocked) return;
-  const bothPlaying = playerA && playerB && !playerA.paused && !playerB.paused;
-  if (!bothPlaying) return;
-
-  if (playerA.ended) {
-    playerA.currentTime = 0;
-    playerA.play().catch(() => {});
-  }
-  if (playerB.ended) {
-    playerB.currentTime = 0;
-    playerB.play().catch(() => {});
-  }
-
-  syncLoopRafId = requestAnimationFrame(keepVideosInSyncLoop);
-}
-
 const btnPlayPauseEl = document.getElementById("btn-video-play-pause");
 if (btnPlayPauseEl) {
   btnPlayPauseEl.addEventListener("click", () => {
     const isAnyPlaying = (playerA && !playerA.paused) || (playerB && !playerB.paused);
     if (isAnyPlaying) {
-      if (syncLoopRafId) cancelAnimationFrame(syncLoopRafId);
       if (playerA) playerA.pause();
       if (playerB) playerB.pause();
     } else {
-      if (playerA) {
-        delete playerA._pendingSeekTime;
-        playerA.loop = true;
-      }
-      if (playerB) {
-        delete playerB._pendingSeekTime;
-        playerB.loop = true;
-      }
       if (playerA && playerA.src) {
+        playerA._isSeekingNow = false;
+        playerA.loop = true;
         playerA.playbackRate = currentVideoPlaybackRate;
         playerA.play().catch(() => {});
       }
       if (playerB && playerB.src && isVideoSyncLocked) {
+        playerB._isSeekingNow = false;
+        playerB.loop = true;
         playerB.playbackRate = currentVideoPlaybackRate;
         playerB.play().catch(() => {});
       }
-      if (syncLoopRafId) cancelAnimationFrame(syncLoopRafId);
-      syncLoopRafId = requestAnimationFrame(keepVideosInSyncLoop);
     }
   });
 }
 
 function stepVideoFrames(deltaSec) {
-  if (syncLoopRafId) cancelAnimationFrame(syncLoopRafId);
   if (playerA) playerA.pause();
   if (playerB) playerB.pause();
   if (playerA && playerA.src && !isNaN(playerA.duration)) {
-    const baseA = playerA._pendingSeekTime !== undefined ? playerA._pendingSeekTime : playerA.currentTime;
-    const nextA = (baseA + deltaSec + playerA.duration) % playerA.duration;
-    smoothSeekPlayer(playerA, nextA);
+    const baseA = playerA._virtualTime !== undefined ? playerA._virtualTime : playerA.currentTime;
+    queueSmoothVideoSeek(playerA, baseA + deltaSec, seekA, timeTagA);
   }
   if (playerB && playerB.src && !isNaN(playerB.duration) && isVideoSyncLocked) {
-    const baseB = playerB._pendingSeekTime !== undefined ? playerB._pendingSeekTime : playerB.currentTime;
-    const nextB = (baseB + deltaSec + playerB.duration) % playerB.duration;
-    smoothSeekPlayer(playerB, nextB);
+    const baseB = playerB._virtualTime !== undefined ? playerB._virtualTime : playerB.currentTime;
+    queueSmoothVideoSeek(playerB, baseB + deltaSec, seekB, timeTagB);
   }
 }
 
