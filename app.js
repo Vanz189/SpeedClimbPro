@@ -3137,12 +3137,12 @@ function renderTelemetryChart(samplesArr = telemetrySamples, hrTrace = liveHrTra
       data: samplesArr.map(s => interpolateHrAtTime(s.t, hrTrace)),
       borderColor: "#ef4444",
       backgroundColor: "transparent",
-      borderDash:,
       yAxisID: "y2",
       tension: 0.3,
       pointRadius: 0
     });
   }
+
 
   telemetryChart = new Chart(ctx, {
     type: "line",
