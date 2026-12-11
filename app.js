@@ -531,184 +531,6 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
 // === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
 
 
-// === INIZIO SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
-let officialBeepAbort = false;
-let expectedGoTimeMs = 0;
-
-document.getElementById("btn-start").addEventListener("click", async () => {
-  if (currentMode === "speed" && speedSubMode === "challenge" && !challengeState.active) {
-    return alert("Configura i partecipanti e premi 'AVVIA GARA / QUALIFICHE' nel pannello Gare!");
-  }
-
-  if (currentMode === "react" && activeNodes.length === 0) {
-    return alert("Seleziona almeno un pulsante attivo nelle impostazioni per i giochi di reattività!");
-  }
-
-  const usePlates = (currentMode === "speed" && speedSubMode !== "sector_rep" && platesEnabled);
-
-  clearInterval(timerInterval);
-  clearInterval(hrrInterval);
-  clearInterval(delayCountdownTimer);
-  document.getElementById("hrr-badge").classList.add("hidden");
-  document.getElementById("save-panel").classList.add("hidden");
-
-  splits = new Array();
-  telemetrySamples = new Array();
-  hitNodesInRun.clear();
-  triggeredHolds.clear();
-  maxRunBpm = liveBpm;
-  officialBeepAbort = false;
-  expectedGoTimeMs = 0;
-  renderSplitsTable();
-  resetNodesVisual();
-
-  // 1. TEST AUTOMATICO PULSANTI LASER
-  if (espRxChar && activeNodes.length > 0) {
-    document.getElementById("pb-diff").textContent = "Verifica pulsanti...";
-    respondedPongNodes.clear();
-    await sendEspCommand("CHECK");
-    await new Promise(r => setTimeout(r, 450));
-
-    const missingNodes = activeNodes.filter(id => !respondedPongNodes.has(id));
-    if (missingNodes.length > 0) {
-      missingNodes.forEach(id => setNodeVisual(id, "lit-red"));
-      playBeep(220, 0.3, "sawtooth");
-      document.getElementById("pb-diff").textContent = "Errore connessione pulsanti!";
-      alert(`⚠️ Pulsanti non collegati: ${missingNodes.map(id => "P" + id).join(", ")}.\nControlla che siano accesi oppure disattivali in ⚙️ Impostazioni.`);
-      return;
-    }
-  }
-
-  // 2. RAMO DEDICATO RIPETIZIONE SETTORE (Arma senza avviare il tempo: aspetta il 1° pulsante)
-  if (currentMode === "speed" && speedSubMode === "sector_rep") {
-    if (!altimeterEnabled && activeNodes.length < 2) {
-      return alert("⚠️ Attiva almeno 2 pulsanti laser (oppure attiva BMP581) per usare Ripetizione Settore!");
-    }
-    document.getElementById("btn-start").classList.add("hidden");
-    document.getElementById("running-controls").classList.remove("hidden");
-    document.getElementById("main-clock").textContent = "00.000";
-
-    isRunning = true;
-    startTime = 0;
-    playBeep(660, 0.15);
-
-    if (altimeterEnabled) {
-      sendEspCommand("ALT_ZERO");
-      if (typeof startAutoVideoRecording === "function") startAutoVideoRecording();
-    }
-
-    activeNodes.forEach(id => {
-      sendEspCommand(`LED:${id}:G`);
-      setNodeVisual(id, "lit-green");
-    });
-
-    document.getElementById("pb-diff").innerHTML = altimeterEnabled
-      ? `<span style="color:#38bdf8">📡 BMP581 pronto: sali e premi STOP in cima</span>`
-      : `<span style="color:#facc15">⏳ PRONTO: tocca il 1° pulsante (Riga 1) per far partire il tempo!</span>`;
-    return;
-  }
-
-  // 3. RAMO CON PIASTRE PARETE ATTIVE
-  if (usePlates) {
-    const startType = document.getElementById("plate-start-type").value;
-
-    if (startType === "official") {
-      if (!plateStartPressed) {
-        playBeep(220, 0.35, "sawtooth");
-        document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Posizionarsi in pedana!</span>`;
-        return alert("⚠️ Posizionarsi in pedana!\nAppoggia il piede sulla Piastra di Start prima di avviare.");
-      }
-      await runOfficialIfscStartSequence(true);
-    }
-    else if (startType === "flying") {
-      isWaitingFlyingStart = true;
-      document.getElementById("btn-start").classList.add("hidden");
-      document.getElementById("running-controls").classList.remove("hidden");
-      document.getElementById("main-clock").textContent = "00.000";
-      await sendEspCommand("ARM_FLYING");
-
-      if (!plateStartPressed) {
-        document.getElementById("pb-diff").innerHTML = `<span style="color:var(--warning)">⏳ Posizionarsi in pedana...</span>`;
-      } else {
-        document.getElementById("pb-diff").innerHTML = `<span class="pb-better">✅ Piede OK: stacca per partire!</span>`;
-      }
-    }
-    else if (startType === "delayed") {
-      let remSec = parseInt(document.getElementById("plate-delay-sec").value) || 8;
-      isCountingDownDelay = true;
-      document.getElementById("btn-start").classList.add("hidden");
-      document.getElementById("running-controls").classList.remove("hidden");
-      document.getElementById("pb-diff").textContent = `Posizionarsi in pedana (${remSec}s)...`;
-
-      delayCountdownTimer = setInterval(async () => {
-        remSec--;
-        if (remSec > 0) {
-          document.getElementById("pb-diff").textContent = `Posizionarsi in pedana (${remSec}s)...`;
-          if (remSec <= 3) playBeep(520, 0.12);
-        } else {
-          clearInterval(delayCountdownTimer);
-          isCountingDownDelay = false;
-
-          if (!plateStartPressed) {
-            playBeep(220, 0.4, "sawtooth");
-            document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Posizionarsi in pedana! Partenza annullata</span>`;
-            document.getElementById("btn-start").classList.remove("hidden");
-            document.getElementById("running-controls").classList.add("hidden");
-            return;
-          }
-          await runOfficialIfscStartSequence(true);
-        }
-      }, 1000);
-    }
-    return;
-  }
-
-  // 4. RAMO SOLO PULSANTI / USO MANUALE
-  await runOfficialIfscStartSequence(false);
-});
-
-async function runOfficialIfscStartSequence(withPlates) {
-  officialBeepAbort = false;
-  document.getElementById("btn-start").classList.add("hidden");
-  document.getElementById("running-controls").classList.remove("hidden");
-
-  if (withPlates) {
-    await sendEspCommand("ARM_OFFICIAL");
-    expectedGoTimeMs = performance.now() + 2000;
-  } else {
-    expectedGoTimeMs = 0;
-  }
-
-  document.getElementById("pb-diff").textContent = "Pronti... (1)";
-  playBeep(440, 0.2);
-  await new Promise(r => setTimeout(r, 1000));
-  if (officialBeepAbort) return;
-
-  document.getElementById("pb-diff").textContent = "Attenti... (2)";
-  playBeep(440, 0.2);
-  await new Promise(r => setTimeout(r, 1000));
-  if (officialBeepAbort) return;
-
-  playBeep(880, 0.35);
-  if (withPlates) await sendEspCommand("GO_BEEP");
-
-  isRunning = true;
-  startTime = performance.now();
-  document.getElementById("pb-diff").textContent = "In corso...";
-
-  if (altimeterEnabled) sendEspCommand("ALT_ZERO");
-  if (typeof startAutoVideoRecording === "function") startAutoVideoRecording();
-
-  if (currentMode === "speed") {
-    activeNodes.forEach(id => {
-      sendEspCommand(`LED:${id}:G`);
-      setNodeVisual(id, "lit-green");
-    });
-    timerInterval = setInterval(updateStandardClock, 16);
-  } else {
-    startReactionGame();
-  }
-}
 // Eventi ricevuti dal Master per le Piastre Start & Top
 function handleFalseStartFromPlate(reactSec) {
   officialBeepAbort = true;
@@ -815,6 +637,7 @@ function handlePlateTopHit(exactTotalSec) {
     bpm: liveBpm
   });
   renderSplitsTable();
+  if (altimeterEnabled) sendEspCommand("ALT_DUMP");
   stopSession(true, false);
 }
 
@@ -825,13 +648,22 @@ document.getElementById("btn-stop").addEventListener("click", () => {
   isWaitingFlyingStart = false;
   isCountingDownDelay = false;
   clearInterval(delayCountdownTimer);
+  clearTimeout(altDumpTimeout);
   sendEspCommand("DISARM_PLATES");
 
   // In modalità Ripetizione Settore chiude subito senza alcuna finestra di conferma
   if (currentMode === "speed" && speedSubMode === "sector_rep") {
-    document.getElementById("pb-diff").textContent = altimeterEnabled
-      ? "⏳ Scarico dati dal BMP581..."
-      : "Tentativo fermato";
+    if (altimeterEnabled) {
+      document.getElementById("pb-diff").textContent = "⏳ Scarico dati dal BMP581...";
+      sendEspCommand("ALT_DUMP");
+      altDumpTimeout = setTimeout(() => {
+        if (document.getElementById("pb-diff").textContent.includes("Scarico dati")) {
+          document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Nessun dato ricevuto dal BMP581 (controlla che il Nodo 8 sia acceso)</span>`;
+        }
+      }, 3500);
+    } else {
+      document.getElementById("pb-diff").textContent = "Tentativo fermato";
+    }
     stopSession(false, false);
     return;
   }
@@ -853,6 +685,7 @@ document.getElementById("btn-stop").addEventListener("click", () => {
         bpm: liveBpm
       });
       renderSplitsTable();
+      if (altimeterEnabled) sendEspCommand("ALT_DUMP");
       stopSession(true, false);
     } else {
       document.getElementById("pb-diff").textContent = "Prova annullata";
@@ -880,6 +713,7 @@ document.getElementById("btn-slip-penalty").addEventListener("click", () => {
     bpm: liveBpm
   });
   renderSplitsTable();
+  if (altimeterEnabled) sendEspCommand("ALT_DUMP");
   stopSession(true, true);
 });
 
@@ -887,7 +721,6 @@ function updateStandardClock() {
   const elapsed = (performance.now() - startTime) / 1000;
   document.getElementById("main-clock").textContent = elapsed.toFixed(3);
 }
-
 function onSensorTriggered(nodeId, exactSplitSec = null) {
   if (!isRunning || !activeNodes.includes(nodeId)) return;
   const nowSec = exactSplitSec !== null ? exactSplitSec : ((performance.now() - startTime) / 1000);
@@ -902,7 +735,6 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     // MODALITÀ RIPETIZIONE SETTORE CON 2 PULSANTI LASER (QUANDO BMP581 È DISATTIVATO)
     if (speedSubMode === "sector_rep" && !altimeterEnabled && activeNodes.length >= 2) {
       if (splits.length === 0) {
-        // 1° PULSANTE TOCCATO (RIGA 1): AVVIA ORA CRONOMETRO + VIDEO!
         startTime = performance.now();
         clearInterval(timerInterval);
         timerInterval = setInterval(updateStandardClock, 16);
@@ -917,7 +749,6 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
         });
         document.getElementById("pb-diff").innerHTML = `<span style="color:#22c55e">⏱️ Tempo avviato da P${nodeId}! Vai al 2° pulsante...</span>`;
       } else if (splits.length === 1) {
-        // 2° PULSANTE TOCCATO (RIGA 2): FERMA CRONOMETRO + VIDEO E SEGNA SUBITO IL TENTATIVO!
         clearInterval(timerInterval);
         const sectorDuration = parseFloat(Math.max(0.001, (performance.now() - startTime) / 1000).toFixed(3));
 
@@ -969,6 +800,7 @@ function onSensorTriggered(nodeId, exactSplitSec = null) {
     renderSplitsTable();
 
     if (!platesEnabled && hitNodesInRun.size >= activeNodes.length) {
+      if (altimeterEnabled) sendEspCommand("ALT_DUMP");
       stopSession(true, false);
     }
   } else {
@@ -994,6 +826,9 @@ function checkAltimeterHolds(alt) {
   });
 }
 // === FINE SEZIONE 7: LOGICA CRONOMETRO, SPEED PARETE E PIASTRE ===
+
+
+
 
 
 // === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
@@ -2679,6 +2514,7 @@ function evaluateSectorRepetitionFromSamples() {
 
   if (t1 === null || t2 === null || t2 <= t1) {
     document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Quote Riga 1 (${activeSectorStartM.toFixed(2)}m) → Riga 2 (${activeSectorEndM.toFixed(2)}m) non attraversate</span>`;
+    if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(false, 0);
     return;
   }
 
@@ -2695,6 +2531,10 @@ function evaluateSectorRepetitionFromSamples() {
     distM
   });
   renderSectorRepsTable();
+
+  if (typeof stopAutoVideoRecording === "function") {
+    stopAutoVideoRecording(true, sectorDuration);
+  }
 }
 
 function ingestAltimeterBatch(payload) {
@@ -2712,15 +2552,22 @@ function ingestAltimeterBatch(payload) {
 }
 
 function finalizeAltimeterBatch() {
-  if (telemetrySamples.length < 2) return;
+  if (typeof altDumpTimeout !== "undefined") clearTimeout(altDumpTimeout);
+
+  if (telemetrySamples.length < 2) {
+    if (currentMode === "speed" && speedSubMode === "sector_rep") {
+      document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Salita troppo breve per il BMP581</span>`;
+      if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(false, 0);
+    }
+    return;
+  }
+
   telemetrySamples.sort((a, b) => a.t - b.t);
   computeVerticalVelocities();
   renderTelemetryView();
 
-  // 1. Se siamo in modalità Ripetizione Settore, calcola subito il tempo esatto Riga 1 -> Riga 2
   evaluateSectorRepetitionFromSamples();
 
-  // 2. Se è in corso una Gara a Settori, aggiorna i tempi dei settori nel torneo
   if (typeof processSectorRunFromTelemetry === "function") {
     processSectorRunFromTelemetry(telemetrySamples);
   }
@@ -2764,6 +2611,7 @@ function interpolateTimeAtHeight(targetH) {
   }
   return null;
 }
+
 function renderTelemetryView() {
   const overlaysEl = document.getElementById("wall-overlays");
   const segListEl = document.getElementById("telemetry-segments-list");
