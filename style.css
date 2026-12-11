@@ -720,3 +720,27 @@ th { color: var(--text-muted); font-size: 0.8rem; }
 .modal-content { background: var(--bg-card); padding: 20px; border-radius: 16px; width: 100%; max-width: 400px; }
 .modal-content h3 { margin-bottom: 15px; }
 /* === FINE SEZIONE 4: CARD, TABELLE, STORICO, TELEMETRIA E NAVIGAZIONE === */
+
+
+/* === SEZIONE 5: COLORI SETTORI TELEMETRIA FORMULA 1 (VIOLA / VERDE / GIALLO) === */
+.tel-seg-card.f1-purple {
+  border-left-width: 5px;
+  border-left-color: #a855f7;
+  background: rgba(168, 85, 247, 0.14);
+}
+.tel-seg-card.f1-purple strong { color: #d8b4fe; }
+
+.tel-seg-card.f1-green {
+  border-left-width: 5px;
+  border-left-color: #22c55e;
+  background: rgba(34, 197, 94, 0.14);
+}
+.tel-seg-card.f1-green strong { color: #86efac; }
+
+.tel-seg-card.f1-yellow {
+  border-left-width: 5px;
+  border-left-color: #eab308;
+  background: rgba(234, 179, 8, 0.12);
+}
+.tel-seg-card.f1-yellow strong { color: #fde047; }
+/* === FINE SEZIONE 5 === */
