@@ -743,4 +743,13 @@ th { color: var(--text-muted); font-size: 0.8rem; }
   background: rgba(234, 179, 8, 0.12);
 }
 .tel-seg-card.f1-yellow strong { color: #fde047; }
+
+/* Colonna settori scorrevole alla stessa altezza della foto parete */
+#telemetry-segments-list {
+  max-height: 485px;
+  overflow-y: auto;
+  padding-right: 4px;
+  overscroll-behavior: contain;
+}
+
 /* === FINE SEZIONE 5 === */
