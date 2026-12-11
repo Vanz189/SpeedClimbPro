@@ -2692,33 +2692,66 @@ function renderSectorRepsTable() {
 
 function evaluateSectorRepetitionFromSamples() {
   if (currentMode !== "speed" || speedSubMode !== "sector_rep") return;
-  const t1 = interpolateTimeAtHeight(activeSectorStartM);
-  const t2 = interpolateTimeAtHeight(activeSectorEndM);
+  if (!telemetrySamples || telemetrySamples.length < 2) return;
 
-  if (t1 === null || t2 === null || t2 <= t1) {
+  const foundAttempts = new Array();
+  let tCrossStart = null;
+  const distM = Math.max(0.1, activeSectorEndM - activeSectorStartM);
+
+  for (let i = 1; i < telemetrySamples.length; i++) {
+    const p0 = telemetrySamples[i - 1];
+    const p1 = telemetrySamples[i];
+    const dh = p1.h - p0.h;
+
+    // 1. Attraversamento in salita della Riga 1 (Inizio Settore)
+    if (p0.h <= activeSectorStartM && p1.h >= activeSectorStartM && dh > 0.0001) {
+      const ratio = (activeSectorStartM - p0.h) / dh;
+      tCrossStart = p0.t + ratio * (p1.t - p0.t);
+    }
+
+    // 2. Attraversamento in salita della Riga 2 (Fine Settore) dopo aver passato Riga 1
+    if (tCrossStart !== null && p0.h <= activeSectorEndM && p1.h >= activeSectorEndM && dh > 0.0001) {
+      const ratio = (activeSectorEndM - p0.h) / dh;
+      const tCrossEnd = p0.t + ratio * (p1.t - p0.t);
+      const duration = parseFloat((tCrossEnd - tCrossStart).toFixed(3));
+
+      if (duration >= 0.15) {
+        foundAttempts.push({
+          timeSec: duration,
+          speedMs: distM / duration,
+          distM
+        });
+      }
+      tCrossStart = null; // Ri-arma subito per il prossimo tentativo in discesa/risalita
+    }
+
+    // 3. Se l'atleta torna sotto Riga 1 senza aver completato il tratto, azzera il tentativo incompleto
+    if (p1.h < activeSectorStartM - 0.15) {
+      tCrossStart = null;
+    }
+  }
+
+  if (foundAttempts.length === 0) {
     document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Quote Riga 1 (${activeSectorStartM.toFixed(2)}m) → Riga 2 (${activeSectorEndM.toFixed(2)}m) non attraversate</span>`;
     if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(false, 0);
     return;
   }
 
-  const sectorDuration = parseFloat((t2 - t1).toFixed(3));
-  const distM = Math.max(0.1, activeSectorEndM - activeSectorStartM);
-  const avgSpeedMs = distM / sectorDuration;
-
-  document.getElementById("main-clock").textContent = sectorDuration.toFixed(3);
-  document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎯 Tratto ${activeSectorStartM.toFixed(2)}m → ${activeSectorEndM.toFixed(2)}m: ${sectorDuration.toFixed(3)}s (${avgSpeedMs.toFixed(2)} m/s)</span>`;
-
-  sectorRepHistory.push({
-    timeSec: sectorDuration,
-    speedMs: avgSpeedMs,
-    distM
-  });
+  // Aggiunge tutti i tentativi rilevati nella sessione alla tabella
+  foundAttempts.forEach(att => sectorRepHistory.push(att));
   renderSectorRepsTable();
 
+  const bestInRun = foundAttempts.reduce((best, cur) => cur.timeSec < best.timeSec ? cur : best, foundAttempts[0]);
+  document.getElementById("main-clock").textContent = bestInRun.timeSec.toFixed(3);
+  document.getElementById("pb-diff").innerHTML = foundAttempts.length === 1
+    ? `<span class="pb-better">🎯 Tratto: ${bestInRun.timeSec.toFixed(3)}s (${bestInRun.speedMs.toFixed(2)} m/s)</span>`
+    : `<span class="pb-better">🎯 Rilevati ${foundAttempts.length} tentativi! Migliore: ${bestInRun.timeSec.toFixed(3)}s</span>`;
+
   if (typeof stopAutoVideoRecording === "function") {
-    stopAutoVideoRecording(true, sectorDuration);
+    stopAutoVideoRecording(true, bestInRun.timeSec);
   }
 }
+
 
 function ingestAltimeterBatch(payload) {
   altBatchAlreadyFinalized = false;
