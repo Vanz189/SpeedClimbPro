@@ -1890,8 +1890,8 @@ if ("serviceWorker" in navigator) {
 // === INIZIO SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
 let challengeState = {
   active: false,
-  format: "pure", // "pure" | "handicap" | "pairs" | "sectors"
-  phase: "setup", // "qualifying" | "finals" | "finished"
+  format: "pure",
+  phase: "setup",
   qualRound: 1,
   maxQualRounds: 2,
   sectorsConfig: new Array(),
@@ -1913,7 +1913,7 @@ function renderSectorsSetupPreview() {
   const box = document.getElementById("sectors-setup-preview");
   if (!box) return;
   if (!raceSectorsMap || raceSectorsMap.length === 0) {
-    box.innerHTML = `<span style="color:var(--danger)">⚠️ Nessun settore configurato! Vai in ⚙️ Hardware -> Settori Gara Personalizzati.</span>`;
+    box.innerHTML = `<span style="color:var(--danger)">⚠️ Nessun settore configurato! Vai in ⚙️ Impostazioni -> Settori Gara.</span>`;
     return;
   }
   let prev = 0;
@@ -1962,7 +1962,7 @@ function renderChallengeAthletesSelector() {
   const container = document.getElementById("challenge-athletes-list");
   if (!container) return;
   if (athletesList.length === 0) {
-    container.innerHTML = `<p class="hint">Aggiungi prima degli atleti dal tasto "+ Atleta" in alto.</p>`;
+    container.innerHTML = `<p class="hint">Aggiungi prima degli atleti in ⚙️ Impostazioni -> Atleti Palestra.</p>`;
     return;
   }
   container.innerHTML = athletesList.map(a => `
@@ -2005,19 +2005,14 @@ function buildPairs(strategy) {
     renderPairsPreview();
     return;
   }
-
   let pool = [...selected];
   if (strategy === "random") {
     pool.sort(() => Math.random() - 0.5);
-    for (let i = 0; i + 1 < pool.length; i += 2) {
-      builtPairs.push([pool[i], pool[i + 1]]);
-    }
+    for (let i = 0; i + 1 < pool.length; i += 2) builtPairs.push([pool[i], pool[i + 1]]);
   } else {
     pool.sort((a, b) => (a.pb || 15.0) - (b.pb || 15.0));
     while (pool.length >= 2) {
-      const fast = pool.shift();
-      const slow = pool.pop();
-      builtPairs.push([fast, slow]);
+      builtPairs.push([pool.shift(), pool.pop()]);
     }
   }
   renderPairsPreview();
@@ -2043,7 +2038,6 @@ document.getElementById("btn-play-jolly").addEventListener("click", () => {
   if (!st.active || st.format !== "sectors") return;
   const entry = st.entries[st.turnIndex];
   if (!entry || entry.jollyUsed) return;
-
   st.jollyActiveThisTurn = !st.jollyActiveThisTurn;
   const btn = document.getElementById("btn-play-jolly");
   if (st.jollyActiveThisTurn) {
@@ -2060,91 +2054,56 @@ document.getElementById("btn-announce-turn").addEventListener("click", () => {
   const name = document.getElementById("turn-athlete-name").textContent;
   if (name && name !== "--") speakItalian(`In pedana: ${name}`, true);
 });
+
 document.getElementById("btn-start-challenge").addEventListener("click", () => {
   const format = document.getElementById("challenge-format").value;
   const selected = getSelectedChallengeAthletes();
-
   let entries = new Array();
   let maxQualRounds = 2;
   let sectorsConfig = new Array();
 
   if (format === "sectors") {
     if (selected.length < 2) return alert("Seleziona almeno 2 atleti per la Gara a Settori!");
-    if (!raceSectorsMap || raceSectorsMap.length === 0) {
-      return alert("Configura prima almeno 1 settore in ⚙️ Hardware -> Settori Gara Personalizzati!");
-    }
+    if (!raceSectorsMap || raceSectorsMap.length === 0) return alert("Configura prima almeno 1 settore in ⚙️ Impostazioni!");
     maxQualRounds = parseInt(document.getElementById("sectors-rounds-count").value) || 2;
-
     let prevH = 0.0;
     sectorsConfig = raceSectorsMap.map(s => {
       const obj = { name: s.name, startH: prevH, endH: s.height };
       prevH = s.height;
       return obj;
     });
-
     entries = selected.map(a => ({
-      id: a.id,
-      name: a.name,
-      members: new Array(a),
-      pbSum: a.pb || 15.0,
-      run1: null,
-      run2: null,
-      bestScore: null,
+      id: a.id, name: a.name, members: new Array(a), pbSum: a.pb || 15.0,
+      run1: null, run2: null, bestScore: null,
       bestSectors: new Array(sectorsConfig.length).fill(null),
-      sectorPoints: 0,
-      jollyUsed: false,
-      finalRank: 99
+      sectorPoints: 0, jollyUsed: false, finalRank: 99
     }));
   } else if (format === "pairs") {
     if (builtPairs.length < 2) return alert("Seleziona almeno 4 atleti per formare almeno 2 coppie!");
     entries = builtPairs.map((pair, idx) => ({
-      id: `pair_${idx}`,
-      name: `${pair[0].name.split(" ")[0]} & ${pair[1].name.split(" ")[0]}`,
-      members: pair,
-      pbSum: (pair[0].pb || 15.0) + (pair[1].pb || 15.0),
-      run1: null,
-      run2: null,
-      bestScore: null,
-      finalRank: 99
+      id: `pair_${idx}`, name: `${pair[0].name.split(" ")[0]} & ${pair[1].name.split(" ")[0]}`,
+      members: pair, pbSum: (pair[0].pb || 15.0) + (pair[1].pb || 15.0),
+      run1: null, run2: null, bestScore: null, finalRank: 99
     }));
   } else {
     if (selected.length < 2) return alert("Seleziona almeno 2 atleti per avviare la sfida!");
     entries = selected.map(a => ({
-      id: a.id,
-      name: a.name,
-      members: new Array(a),
-      pbSum: a.pb || 15.0,
-      run1: null,
-      run2: null,
-      bestScore: null,
-      finalRank: 99
+      id: a.id, name: a.name, members: new Array(a), pbSum: a.pb || 15.0,
+      run1: null, run2: null, bestScore: null, finalRank: 99
     }));
   }
 
   challengeState = {
-    active: true,
-    format,
-    phase: "qualifying",
-    qualRound: 1,
-    maxQualRounds,
-    sectorsConfig,
-    pendingSectorRun: null,
-    jollyActiveThisTurn: false,
-    lastAnnouncedKey: "",
-    entries,
-    turnIndex: 0,
-    subMemberIdx: 0,
-    pendingMember1Time: 0,
-    matches: new Array(),
-    currentMatchIdx: 0,
-    currentMatchSide: "A"
+    active: true, format, phase: "qualifying", qualRound: 1, maxQualRounds,
+    sectorsConfig, pendingSectorRun: null, jollyActiveThisTurn: false, lastAnnouncedKey: "",
+    entries, turnIndex: 0, subMemberIdx: 0, pendingMember1Time: 0,
+    matches: new Array(), currentMatchIdx: 0, currentMatchSide: "A"
   };
 
   document.getElementById("challenge-setup").classList.add("hidden");
   document.getElementById("challenge-active").classList.remove("hidden");
   document.getElementById("btn-generate-finals").classList.add("hidden");
   document.getElementById("btn-save-championship").classList.add("hidden");
-  document.getElementById("btn-sim-sector-run").classList.toggle("hidden", format !== "sectors");
   updateChallengeUI();
 });
 
@@ -2156,35 +2115,17 @@ document.getElementById("btn-abort-challenge").addEventListener("click", () => {
 });
 
 function computeScoreValue(rawTime, entry) {
-  if (challengeState.format === "handicap") {
-    return parseFloat((rawTime - entry.pbSum).toFixed(3));
-  }
-  return parseFloat(rawTime.toFixed(3));
+  return challengeState.format === "handicap"
+    ? parseFloat((rawTime - entry.pbSum).toFixed(3))
+    : parseFloat(rawTime.toFixed(3));
 }
 
 function formatScoreDisplay(val) {
   if (val === null || val === undefined) return "--";
   if (val >= 900) return "FS (Squal.)";
-  if (challengeState.format === "handicap") {
-    return (val >= 0 ? "+" : "") + val.toFixed(3) + "s";
-  }
+  if (challengeState.format === "handicap") return (val >= 0 ? "+" : "") + val.toFixed(3) + "s";
   return val.toFixed(3) + "s";
 }
-
-document.getElementById("btn-sim-sector-run").addEventListener("click", () => {
-  const st = challengeState;
-  if (!st.active || st.format !== "sectors" || st.phase !== "qualifying") return;
-  const simTotal = parseFloat((6.5 + Math.random() * 2.5).toFixed(3));
-  const maxH = st.sectorsConfig[st.sectorsConfig.length - 1].endH;
-  telemetrySamples = new Array();
-  for (let t = 0; t <= simTotal; t += 0.05) {
-    const h = Math.pow(t / simTotal, 1.05) * maxH;
-    telemetrySamples.push({ t, h, v: 0 });
-  }
-  recordChallengeRunResult(simTotal, false, false);
-  processSectorRunFromTelemetry(telemetrySamples);
-});
-
 function processSectorRunFromTelemetry(samples) {
   const st = challengeState;
   if (!st.active || st.format !== "sectors" || !st.pendingSectorRun) return;
@@ -2202,7 +2143,6 @@ function processSectorRunFromTelemetry(samples) {
       tCross = prevT + (rawTime / numSec);
     }
     const splitSec = isSlip ? 99.0 : parseFloat((tCross - prevT).toFixed(3));
-
     if (entry.bestSectors[i] === null || splitSec < entry.bestSectors[i]) {
       entry.bestSectors[i] = splitSec;
     }
@@ -2222,9 +2162,7 @@ function recalculateAllSectorPoints(lastEntry, usedJolly) {
   for (let s = 0; s < numSec; s++) {
     const valid = st.entries.filter(e => e.bestSectors[s] !== null && e.bestSectors[s] < 90);
     valid.sort((a, b) => a.bestSectors[s] - b.bestSectors[s]);
-    valid.forEach((e, rank) => {
-      e.sectorPoints += Math.max(1, n - rank);
-    });
+    valid.forEach((e, rank) => { e.sectorPoints += Math.max(1, n - rank); });
   }
 
   const validTotal = st.entries.filter(e => e.bestScore !== null && e.bestScore < 90);
@@ -2234,10 +2172,7 @@ function recalculateAllSectorPoints(lastEntry, usedJolly) {
     e.sectorPoints += bonus;
   });
 
-  if (usedJolly && lastEntry) {
-    lastEntry.sectorPoints += 4;
-  }
-
+  if (usedJolly && lastEntry) lastEntry.sectorPoints += 4;
   st.entries.sort((a, b) => b.sectorPoints - a.sectorPoints || (a.bestScore || 999) - (b.bestScore || 999));
   st.entries.forEach((e, i) => e.finalRank = i + 1);
 }
@@ -2263,18 +2198,15 @@ function handleChallengeFalseStart(reactSec) {
 
     st.subMemberIdx = 0;
     st.pendingMember1Time = 0;
-    if (st.currentMatchSide === "A") {
-      match.scoreA = 999;
-      match.scoreB = match.scoreB ?? 0;
-    } else {
-      match.scoreB = 999;
-    }
+    if (st.currentMatchSide === "A") { match.scoreA = 999; match.scoreB = match.scoreB ?? 0; }
+    else { match.scoreB = 999; }
     match.winner = otherEntry;
     match.loser = activeEntry;
     advanceFinalsBracket();
     updateChallengeUI();
   }
 }
+
 function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
   const st = challengeState;
 
@@ -2298,24 +2230,14 @@ function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
     st.pendingMember1Time = 0;
 
     const score = computeScoreValue(totalEntryTime, entry);
-    if (st.qualRound === 1) {
-      entry.run1 = score;
-      entry.bestScore = score;
-    } else {
-      entry.run2 = score;
-      entry.bestScore = Math.min(entry.bestScore ?? 9999, score);
-    }
+    if (st.qualRound === 1) { entry.run1 = score; entry.bestScore = score; }
+    else { entry.run2 = score; entry.bestScore = Math.min(entry.bestScore ?? 9999, score); }
 
     if (st.format === "sectors") {
       const usedJolly = st.jollyActiveThisTurn && !entry.jollyUsed && !isSlip;
-      if (st.jollyActiveThisTurn) {
-        entry.jollyUsed = true;
-        st.jollyActiveThisTurn = false;
-      }
+      if (st.jollyActiveThisTurn) { entry.jollyUsed = true; st.jollyActiveThisTurn = false; }
       st.pendingSectorRun = { entry, rawTime: totalEntryTime, isSlip, usedJolly };
-      if (isSlip) {
-        processSectorRunFromTelemetry(new Array());
-      }
+      if (isSlip) processSectorRunFromTelemetry(new Array());
     }
 
     st.turnIndex++;
@@ -2323,16 +2245,13 @@ function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
       if (st.qualRound < st.maxQualRounds) {
         st.qualRound++;
         st.turnIndex = 0;
+      } else if (st.format === "sectors") {
+        st.phase = "finished";
+        document.getElementById("btn-save-championship").classList.remove("hidden");
       } else {
-        if (st.format === "sectors") {
-          st.phase = "finished";
-          document.getElementById("btn-sim-sector-run").classList.add("hidden");
-          document.getElementById("btn-save-championship").classList.remove("hidden");
-        } else {
-          st.entries.sort((a, b) => a.bestScore - b.bestScore);
-          st.entries.forEach((e, i) => e.finalRank = i + 1);
-          document.getElementById("btn-generate-finals").classList.remove("hidden");
-        }
+        st.entries.sort((a, b) => a.bestScore - b.bestScore);
+        st.entries.forEach((e, i) => e.finalRank = i + 1);
+        document.getElementById("btn-generate-finals").classList.remove("hidden");
       }
     }
     updateChallengeUI();
@@ -2363,13 +2282,8 @@ function recordChallengeRunResult(rawTime, isSlip, skipAutoSave = false) {
       st.currentMatchSide = "B";
     } else {
       match.scoreB = score;
-      if (match.scoreA <= match.scoreB) {
-        match.winner = match.entryA;
-        match.loser = match.entryB;
-      } else {
-        match.winner = match.entryB;
-        match.loser = match.entryA;
-      }
+      if (match.scoreA <= match.scoreB) { match.winner = match.entryA; match.loser = match.entryB; }
+      else { match.winner = match.entryB; match.loser = match.entryA; }
       advanceFinalsBracket();
     }
     updateChallengeUI();
@@ -2385,41 +2299,17 @@ document.getElementById("btn-generate-finals").addEventListener("click", () => {
   st.currentMatchSide = "A";
   st.subMemberIdx = 0;
 
-  const n = st.entries.length;
   let bracketPool = [...st.entries];
-  if (n % 2 !== 0) {
+  if (bracketPool.length % 2 !== 0) {
     const topSeed = bracketPool.shift();
-    st.matches.push({
-      roundName: "Turno Eliminatorio (Bye)",
-      entryA: topSeed,
-      entryB: { name: "BYE (Passa il turno)", members: new Array(), pbSum: 0 },
-      scoreA: topSeed.bestScore,
-      scoreB: 9999,
-      winner: topSeed,
-      loser: null
-    });
+    st.matches.push({ roundName: "Turno Eliminatorio (Bye)", entryA: topSeed, entryB: { name: "BYE (Passa il turno)", members: new Array(), pbSum: 0 }, scoreA: topSeed.bestScore, scoreB: 9999, winner: topSeed, loser: null });
   }
 
-  const roundLabel = bracketPool.length === 2 ? "FINALE 1°/2° POSTO" :
-                     bracketPool.length <= 4 ? "SEMIFINALI" : "QUARTI DI FINALE";
-
+  const roundLabel = bracketPool.length === 2 ? "FINALE 1°/2° POSTO" : (bracketPool.length <= 4 ? "SEMIFINALI" : "QUARTI DI FINALE");
   while (bracketPool.length >= 2) {
-    const high = bracketPool.shift();
-    const low = bracketPool.pop();
-    st.matches.push({
-      roundName: roundLabel,
-      entryA: high,
-      entryB: low,
-      scoreA: null,
-      scoreB: null,
-      winner: null,
-      loser: null
-    });
+    st.matches.push({ roundName: roundLabel, entryA: bracketPool.shift(), entryB: bracketPool.pop(), scoreA: null, scoreB: null, winner: null, loser: null });
   }
-
-  while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) {
-    st.currentMatchIdx++;
-  }
+  while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) st.currentMatchIdx++;
 
   document.getElementById("btn-generate-finals").classList.add("hidden");
   updateChallengeUI();
@@ -2428,22 +2318,12 @@ document.getElementById("btn-generate-finals").addEventListener("click", () => {
 function advanceFinalsBracket() {
   const st = challengeState;
   st.currentMatchIdx++;
-
-  while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) {
-    st.currentMatchIdx++;
-  }
-
-  if (st.currentMatchIdx < st.matches.length) {
-    st.currentMatchSide = "A";
-    return;
-  }
+  while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) st.currentMatchIdx++;
+  if (st.currentMatchIdx < st.matches.length) { st.currentMatchSide = "A"; return; }
 
   const roundWinners = st.matches.map(m => m.winner);
   const roundLosers = st.matches.filter(m => m.loser !== null).map(m => m.loser);
-
-  roundLosers.forEach((loser, idx) => {
-    loser.finalRank = roundWinners.length + idx + 1;
-  });
+  roundLosers.forEach((loser, idx) => { loser.finalRank = roundWinners.length + idx + 1; });
 
   if (roundWinners.length === 1) {
     roundWinners[0].finalRank = 1;
@@ -2454,34 +2334,15 @@ function advanceFinalsBracket() {
     st.matches = new Array();
     st.currentMatchIdx = 0;
     st.currentMatchSide = "A";
-
     let pool = [...roundWinners];
     if (pool.length % 2 !== 0) {
       const byeEntry = pool.shift();
-      st.matches.push({
-        roundName: nextLabel + " (Bye)",
-        entryA: byeEntry,
-        entryB: { name: "BYE", members: new Array() },
-        scoreA: 0,
-        scoreB: 9999,
-        winner: byeEntry,
-        loser: null
-      });
+      st.matches.push({ roundName: nextLabel + " (Bye)", entryA: byeEntry, entryB: { name: "BYE", members: new Array() }, scoreA: 0, scoreB: 9999, winner: byeEntry, loser: null });
     }
     while (pool.length >= 2) {
-      st.matches.push({
-        roundName: nextLabel,
-        entryA: pool.shift(),
-        entryB: pool.pop(),
-        scoreA: null,
-        scoreB: null,
-        winner: null,
-        loser: null
-      });
+      st.matches.push({ roundName: nextLabel, entryA: pool.shift(), entryB: pool.pop(), scoreA: null, scoreB: null, winner: null, loser: null });
     }
-    while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) {
-      st.currentMatchIdx++;
-    }
+    while (st.currentMatchIdx < st.matches.length && st.matches[st.currentMatchIdx].winner !== null) st.currentMatchIdx++;
   }
 }
 function updateChallengeUI() {
@@ -2536,12 +2397,7 @@ function updateChallengeUI() {
       standingsBox.innerHTML = `
         <table>
           <thead>
-            <tr>
-              <th>#</th>
-              <th>Atleta</th>
-              ${headersHtml}
-              <th>Pt</th>
-            </tr>
+            <tr><th>#</th><th>Atleta</th>${headersHtml}<th>Pt</th></tr>
           </thead>
           <tbody>
             ${sorted.map((e, i) => `
@@ -2668,7 +2524,6 @@ document.getElementById("btn-save-championship").addEventListener("click", async
   loadChampionshipLeaderboard();
 });
 // === FINE SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
-
 
 
 // === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581, FILTRO VELOCITÀ & F1 ===
