@@ -3069,15 +3069,37 @@ function renderTelemetryChart(samplesArr = telemetrySamples, hrTrace = liveHrTra
       plugins: { legend: { labels: { color: "#f8fafc", boxWidth: 12, font: { size: 11 } } } },
       scales: {
         x: { ticks: { color: "#94a3b8", maxTicksLimit: 8 }, grid: { display: false } },
-        y: { type: "linear", position: "left", title: { display: true, text: "Metri (m)", color: "#3b82f6" }, ticks: { color: "#94a3b8" }, grid: { color: "#334155" } },
-        y1: { type: "linear", position: "right", title: { display: true, text: "m/s", color: "#22c55e" }, ticks: { color: "#94a3b8" }, grid: { drawOnChartArea: false } },
-        y2: { type: "linear", position: "right", display: hasHr, title: { display: true, text: "BPM", color: "#ef4444" }, ticks: { color: "#fca5a5" }, grid: { drawOnChartArea: false } }
+        y: {
+          type: "linear",
+          position: "left",
+          min: 0,
+          suggestedMax: 15,
+          title: { display: true, text: "Metri (m)", color: "#3b82f6" },
+          ticks: { color: "#94a3b8" },
+          grid: { color: "#334155" }
+        },
+        y1: {
+          type: "linear",
+          position: "right",
+          min: 0,
+          suggestedMax: 4.5,
+          title: { display: true, text: "m/s", color: "#22c55e" },
+          ticks: { color: "#94a3b8", stepSize: 0.5 },
+          grid: { drawOnChartArea: false }
+        },
+        y2: {
+          type: "linear",
+          position: "right",
+          display: hasHr,
+          title: { display: true, text: "BPM", color: "#ef4444" },
+          ticks: { color: "#fca5a5" },
+          grid: { drawOnChartArea: false }
+        }
       }
     }
   });
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581, FILTRO VELOCITÀ & F1 ===
-
 
 
 // === INIZIO SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===
