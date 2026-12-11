@@ -2570,6 +2570,7 @@ let telemetryChart = null;
 let sectorRepHistory = new Array();
 let activeSectorStartM = 3.5;
 let activeSectorEndM = 9.5;
+let altBatchAlreadyFinalized = false;
 
 function getWallMaxHeight() {
   const el = document.getElementById("wall-total-height-input");
@@ -2720,6 +2721,7 @@ function evaluateSectorRepetitionFromSamples() {
 }
 
 function ingestAltimeterBatch(payload) {
+  altBatchAlreadyFinalized = false;
   const pairs = payload.split("|");
   for (const p of pairs) {
     const parts = p.split(",");
@@ -2735,6 +2737,8 @@ function ingestAltimeterBatch(payload) {
 
 function finalizeAltimeterBatch() {
   if (typeof altDumpTimeout !== "undefined") clearTimeout(altDumpTimeout);
+  if (altBatchAlreadyFinalized) return;
+  altBatchAlreadyFinalized = true;
 
   if (telemetrySamples.length < 2) {
     if (currentMode === "speed" && speedSubMode === "sector_rep") {
@@ -2793,7 +2797,6 @@ function interpolateTimeAtHeight(targetH) {
   }
   return null;
 }
-
 function renderTelemetryView() {
   const overlaysEl = document.getElementById("wall-overlays");
   const segListEl = document.getElementById("telemetry-segments-list");
@@ -2975,6 +2978,11 @@ function renderTelemetryChart() {
   });
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581 & RIPETIZIONE SETTORE ===
+
+
+
+
+
 
 // === INIZIO SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===
 let videoStream = null;
