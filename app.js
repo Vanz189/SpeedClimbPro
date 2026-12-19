@@ -376,14 +376,35 @@ if (btnToggleBmp) {
 
 
 
-// === INIZIO SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
+// === INIZIO SEZIONE 6: CONNESSIONI BLUETOOTH BLE & WAKE LOCK SCHERMO ===
 let respondedPongNodes = new Set();
+let screenWakeLock = null;
+let espTxChar = null;
+
+async function enableScreenWakeLock() {
+  if (!("wakeLock" in navigator)) return;
+  try {
+    if (screenWakeLock !== null && !screenWakeLock.released) return;
+    screenWakeLock = await navigator.wakeLock.request("screen");
+  } catch (err) {
+    console.warn("WakeLock non disponibile:", err);
+  }
+}
+
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible") {
+    enableScreenWakeLock();
+    if (espDevice && !espDevice.gatt.connected) {
+      await reconnectEspDevice(true);
+    }
+  }
+});
 
 function updateHrReadinessBar() {
   const btn = document.getElementById("btn-ble-hr");
   if (!btn) return;
 
-  if (!hrDevice || !liveBpm || liveBpm <= 0) {
+  if (!hrDevice || !hrDevice.gatt.connected || !liveBpm || liveBpm <= 0) {
     btn.classList.remove("connected", "recovering");
     btn.classList.add("disconnected");
     return;
@@ -424,32 +445,79 @@ function updateFootBadgeUI(pressed) {
   }
 }
 
-document.getElementById("btn-ble-esp").addEventListener("click", async () => {
+async function setupEspGattServices(device) {
+  const server = await device.gatt.connect();
+  const service = await server.getPrimaryService(ESP_SERVICE_UUID);
+  espTxChar = await service.getCharacteristic(ESP_CHAR_TX_UUID);
+  espRxChar = await service.getCharacteristic(ESP_CHAR_RX_UUID);
+
+  await espTxChar.startNotifications();
+  espTxChar.removeEventListener("characteristicvaluechanged", handleEspNotification);
+  espTxChar.addEventListener("characteristicvaluechanged", handleEspNotification);
+
+  const btn = document.getElementById("btn-ble-esp");
+  if (btn) {
+    btn.classList.remove("disconnected", "recovering");
+    btn.classList.add("connected");
+  }
+  const stEl = document.getElementById("esp-status");
+  if (stEl) stEl.textContent = "OK";
+
+  bleWriteQueue = [];
+  isWritingBle = false;
+  await sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
+  await sendEspCommand(platesEnabled ? "PLATES:1" : "PLATES:0");
+}
+
+async function reconnectEspDevice(silent = false) {
+  if (!espDevice) return;
+  const btn = document.getElementById("btn-ble-esp");
+  const stEl = document.getElementById("esp-status");
+  if (btn) {
+    btn.classList.remove("connected");
+    btn.classList.add("recovering");
+  }
+  if (stEl) stEl.textContent = "...";
+
   try {
+    await setupEspGattServices(espDevice);
+  } catch (err) {
+    espRxChar = null;
+    if (btn) {
+      btn.classList.remove("connected", "recovering");
+      btn.classList.add("disconnected");
+    }
+    if (stEl) stEl.textContent = "Off";
+    if (!silent) alert("⚠️ Connessione ESP32 persa dopo il blocco schermo. Tocca '🔵 ESP: Off' per ricollegare.");
+  }
+}
+
+document.getElementById("btn-ble-esp").addEventListener("click", async () => {
+  enableScreenWakeLock();
+  try {
+    if (espDevice && !espDevice.gatt.connected) {
+      await reconnectEspDevice(false);
+      if (espDevice.gatt.connected) return;
+    }
     espDevice = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: "SpeedClimb" }],
       optionalServices: [ESP_SERVICE_UUID]
     });
-    const server = await espDevice.gatt.connect();
-    const service = await server.getPrimaryService(ESP_SERVICE_UUID);
-    const txChar = await service.getCharacteristic(ESP_CHAR_TX_UUID);
-    espRxChar = await service.getCharacteristic(ESP_CHAR_RX_UUID);
-
-    await txChar.startNotifications();
-    txChar.addEventListener("characteristicvaluechanged", handleEspNotification);
-
-    const btn = document.getElementById("btn-ble-esp");
-    btn.classList.remove("disconnected");
-    btn.classList.add("connected");
-    document.getElementById("esp-status").textContent = "OK";
-    
-    sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
-    sendEspCommand(platesEnabled ? "PLATES:1" : "PLATES:0");
+    espDevice.addEventListener("gattserverdisconnected", () => {
+      espRxChar = null;
+      const btn = document.getElementById("btn-ble-esp");
+      const stEl = document.getElementById("esp-status");
+      if (btn) {
+        btn.classList.remove("connected");
+        btn.classList.add("recovering");
+      }
+      if (stEl) stEl.textContent = "Perso";
+    });
+    await setupEspGattServices(espDevice);
   } catch (err) {
     alert("Connessione ESP32 non riuscita: " + err.message);
   }
 });
-
 let bleWriteQueue = [];
 let isWritingBle = false;
 
@@ -531,9 +599,16 @@ function handleEspNotification(event) {
 }
 
 document.getElementById("btn-ble-hr").addEventListener("click", async () => {
+  enableScreenWakeLock();
   try {
     hrDevice = await navigator.bluetooth.requestDevice({
       filters: [{ services: [HR_SERVICE_UUID] }]
+    });
+    hrDevice.addEventListener("gattserverdisconnected", () => {
+      liveBpm = 0;
+      const hrEl = document.getElementById("hr-live");
+      if (hrEl) hrEl.textContent = "--";
+      updateHrReadinessBar();
     });
     const server = await hrDevice.gatt.connect();
     const service = await server.getPrimaryService(HR_SERVICE_UUID);
@@ -561,8 +636,7 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
     alert("Connessione Fascia Cardio non riuscita: " + err.message);
   }
 });
-// === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE ===
-
+// === FINE SEZIONE 6: CONNESSIONI BLUETOOTH BLE & WAKE LOCK SCHERMO ===
 
 
 
