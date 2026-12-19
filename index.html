@@ -208,9 +208,11 @@
         </div>
         <div class="form-row" style="margin-bottom:10px;">
           <label style="font-size:0.85rem; font-weight:700;">Modalità Gioco:</label>
-          <select id="react-game-type" style="flex:2; margin-bottom:0;">
+                <select id="react-game-type" style="flex:2; margin-bottom:0;">
             <option value="classic">⚡ Classica (Velocità Pura)</option>
             <option value="feint">🚦 Colore Giusto / Finta (Verde vs Rosso)</option>
+            <option value="shapes">🎯 Forme 4x4 (Cerchio Verde vs Croce)</option>
+            <option value="numbers">🔢 Sequenza Numerica (1 → 2 → 3 → 4)</option>
             <option value="1vs1">⚔️ Sfida 1 vs 1 (Blu vs Giallo - 30s)</option>
             <option value="memory">🧠 Sequenza Memoria (Simon)</option>
           </select>
@@ -504,21 +506,12 @@
           </div>
           <p class="hint">Attive di default per pedana Start (GPIO 4) e piastra Top (GPIO 5).</p>
           <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
-          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Pulsanti Laser Attivi (ID 2-7)</p>
-          <p class="hint">Disattivati di default. Selezionali solo se li monti in parete:</p>
-          <div id="active-nodes-config" class="checkbox-grid" style="margin-bottom:12px;"></div>
-          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Sensibilità Laser (VL53L0X)</p>
-          <div class="form-row">
-            <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(150)">Parete (150mm)</button>
-            <button class="btn btn-small btn-secondary" onclick="sendSensorDistance(500)">Terra (500mm)</button>
-          </div>
-          <div class="form-row" style="margin-top:8px;">
-            <input type="range" id="dist-slider" min="50" max="800" step="10" value="150" />
-            <span id="dist-val" style="font-size:0.85rem;">150 mm</span>
-            <button class="btn btn-small btn-primary" onclick="sendSensorDistance(document.getElementById('dist-slider').value)">Applica</button>
-          </div>
+          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Pod Reattività 4x4 Attivi (ID 2-7)</p>
+          <p class="hint">Seleziona i pod collegati per i giochi di reattività:</p>
+          <div id="active-nodes-config" class="checkbox-grid"></div>
         </div>
       </details>
+
 
       <!-- TENDINA 2: REGOLE & AUDIO -->
       <details class="card settings-accordion">

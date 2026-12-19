@@ -1127,14 +1127,21 @@ function checkAltimeterHolds(alt) {
 
 
 
-// === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
+// === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB & MATRICE 4x4 ===
+let shapeRoundNodes = {};
+let numberOrderNodes = [];
+let numberNextIndex = 0;
+
 function startReactionGame() {
   const game = document.getElementById("react-game-type").value;
   sendEspCommand("ALL_OFF");
 
-  if (game === "classic" || game === "feint") {
+  if (game === "classic" || game === "feint" || game === "shapes") {
     timerInterval = setInterval(updateStandardClock, 16);
     nextReactionStep();
+  } else if (game === "numbers") {
+    timerInterval = setInterval(updateStandardClock, 16);
+    nextNumberRound();
   } else if (game === "1vs1") {
     vsScores = { blue: 0, yellow: 0 };
     document.getElementById("score-blue").textContent = "0";
@@ -1165,6 +1172,7 @@ function nextReactionStep() {
 
   sendEspCommand("ALL_OFF");
   resetNodesVisual();
+  shapeRoundNodes = {};
 
   const randNode = activeNodes[Math.floor(Math.random() * activeNodes.length)];
   reactTargetNode = randNode;
@@ -1187,9 +1195,45 @@ function nextReactionStep() {
         }
       }, 1200);
     }
+  } else if (game === "shapes") {
+    // Accende 1 bersaglio valido (Cerchio Verde 'C') e fino a 2 esche (Croce 'X' o Cerchio Rosso)
+    reactTargetColor = "G";
+    shapeRoundNodes[randNode] = { valid: true, label: "⭕ Cerchio Verde" };
+    sendEspCommand(`SHAPE:${randNode}:G:C`);
+    setNodeVisual(randNode, "lit-green");
+
+    const decoys = activeNodes.filter(id => id !== randNode).sort(() => Math.random() - 0.5).slice(0, 2);
+    decoys.forEach((dId, idx) => {
+      const isRedCircle = (idx === 0 && Math.random() < 0.5);
+      const col = isRedCircle ? "R" : (Math.random() < 0.5 ? "G" : "Y");
+      const shp = isRedCircle ? "C" : "X";
+      shapeRoundNodes[dId] = { valid: false, label: isRedCircle ? "🔴 Cerchio Rosso" : "❌ Croce" };
+      sendEspCommand(`SHAPE:${dId}:${col}:${shp}`);
+      setNodeVisual(dId, isRedCircle ? "lit-red" : "lit-yellow");
+    });
   }
 }
 
+function nextNumberRound() {
+  const targetHits = parseInt(document.getElementById("react-target-hits").value);
+  if (splits.length >= targetHits) return stopSession(true, false);
+
+  sendEspCommand("ALL_OFF");
+  resetNodesVisual();
+
+  const count = Math.min(4, activeNodes.length);
+  const shuffled = [...activeNodes].sort(() => Math.random() - 0.5).slice(0, count);
+  numberOrderNodes = shuffled;
+  numberNextIndex = 0;
+  reactStepStartTime = performance.now();
+
+  shuffled.forEach((id, idx) => {
+    const numChar = String(idx + 1);
+    sendEspCommand(`SHAPE:${id}:B:${numChar}`);
+    setNodeVisual(id, "lit-blue");
+  });
+  document.getElementById("react-status-text").textContent = `Colpisci in ordine: 1 → ${count}`;
+}
 function spawn1vs1Target(player) {
   const available = activeNodes.filter(id => id !== vsNodeBlue && id !== vsNodeYellow);
   const pool = available.length > 0 ? available : activeNodes;
@@ -1215,7 +1259,7 @@ async function nextMemoryRound() {
 
   const nextNode = activeNodes[Math.floor(Math.random() * activeNodes.length)];
   memorySequence.push(nextNode);
-  document.getElementById("pb-diff").textContent = `Livello ${memorySequence.length}: Osserva!`;
+  document.getElementById("react-status-text").textContent = `Livello ${memorySequence.length}: Osserva!`;
 
   for (const id of memorySequence) {
     await new Promise(r => setTimeout(r, 400));
@@ -1229,7 +1273,7 @@ async function nextMemoryRound() {
 
   isShowingMemorySeq = false;
   activeNodes.forEach(id => sendEspCommand(`LED:${id}:M`));
-  document.getElementById("pb-diff").textContent = "Tocca a te!";
+  document.getElementById("react-status-text").textContent = "Tocca a te!";
 }
 
 function handleReactionHit(nodeId, nowSec) {
@@ -1260,6 +1304,69 @@ function handleReactionHit(nodeId, nowSec) {
     }
     renderSplitsTable();
     nextReactionStep();
+
+  } else if (game === "shapes") {
+    const info = shapeRoundNodes[nodeId];
+    if (!info) return;
+    const reactionTime = (performance.now() - reactStepStartTime) / 1000;
+
+    if (info.valid) {
+      playBeep(740, 0.08);
+      splits.push({
+        index: splits.length + 1,
+        label: `⭕ Cerchio P${nodeId}`,
+        timeSec: nowSec,
+        deltaSec: reactionTime,
+        bpm: liveBpm
+      });
+    } else {
+      playBeep(200, 0.3, "sawtooth");
+      splits.push({
+        index: splits.length + 1,
+        label: `❌ ${info.label} P${nodeId} (+1s)`,
+        timeSec: nowSec,
+        deltaSec: reactionTime + 1.0,
+        bpm: liveBpm
+      });
+    }
+    renderSplitsTable();
+    nextReactionStep();
+
+  } else if (game === "numbers") {
+    const expectedId = numberOrderNodes[numberNextIndex];
+    if (!expectedId) return;
+
+    if (nodeId === expectedId) {
+      playBeep(600 + numberNextIndex * 90, 0.08);
+      sendEspCommand(`LED:${nodeId}:O`);
+      setNodeVisual(nodeId, "hit");
+      numberNextIndex++;
+
+      if (numberNextIndex >= numberOrderNodes.length) {
+        const seqDuration = (performance.now() - reactStepStartTime) / 1000;
+        splits.push({
+          index: splits.length + 1,
+          label: `🔢 Sequenza 1→${numberOrderNodes.length}`,
+          timeSec: nowSec,
+          deltaSec: seqDuration,
+          bpm: liveBpm
+        });
+        renderSplitsTable();
+        setTimeout(() => nextNumberRound(), 250);
+      }
+    } else if (numberOrderNodes.includes(nodeId)) {
+      playBeep(200, 0.3, "sawtooth");
+      const errTime = (performance.now() - reactStepStartTime) / 1000;
+      splits.push({
+        index: splits.length + 1,
+        label: `❌ Ordine errato P${nodeId} (+1s)`,
+        timeSec: nowSec,
+        deltaSec: errTime + 1.0,
+        bpm: liveBpm
+      });
+      renderSplitsTable();
+      nextNumberRound();
+    }
 
   } else if (game === "1vs1") {
     if (nodeId === vsNodeBlue) {
@@ -1371,10 +1478,6 @@ function stopSession(completed, isSlipPenalty = false) {
   }
 }
 
-
-
-
-
 function startHeartRateRecovery(peakBpm) {
   let sec = 60;
   const badge = document.getElementById("hrr-badge");
@@ -1386,7 +1489,7 @@ function startHeartRateRecovery(peakBpm) {
     if (sec <= 0) clearInterval(hrrInterval);
   }, 1000);
 }
-// === FINE SEZIONE 8: GIOCHI REATTIVITÀ RGB ===
+// === FINE SEZIONE 8: GIOCHI REATTIVITÀ RGB & MATRICE 4x4 ===
 
 
 
@@ -1426,7 +1529,7 @@ function renderRaceSectors() {
 const btnReadLiveSector = document.getElementById("btn-read-live-sector");
 if (btnReadLiveSector) {
   btnReadLiveSector.addEventListener("click", () => {
-    if (!altimeterEnabled) return alert("Attiva prima l'interruttore BMP581 nella barra in alto!");
+    if (!altimeterEnabled) return alert("Attiva prima il sensore BMP581 nella barra in alto!");
     const hInput = document.getElementById("new-sector-height");
     if (hInput) hInput.value = currentAltitude.toFixed(2);
   });
@@ -1506,10 +1609,11 @@ function renderSplitsTable() {
 
 function renderSettingsNodes() {
   const container = document.getElementById("active-nodes-config");
+  if (!container) return;
   container.innerHTML = [2, 3, 4, 5, 6, 7].map(id => `
     <label>
       <input type="checkbox" value="${id}" ${activeNodes.includes(id) ? "checked" : ""} onchange="toggleActiveNode(${id}, this.checked)" />
-      Pulsante P${id}
+      Pod P${id}
     </label>
   `).join("");
 }
@@ -1521,13 +1625,19 @@ window.toggleActiveNode = (id, checked) => {
   renderNodesGrid();
 };
 
-document.getElementById("dist-slider").addEventListener("input", (e) => {
-  document.getElementById("dist-val").textContent = e.target.value + " mm";
-});
+const distSliderEl = document.getElementById("dist-slider");
+if (distSliderEl) {
+  distSliderEl.addEventListener("input", (e) => {
+    const vl = document.getElementById("dist-val");
+    if (vl) vl.textContent = e.target.value + " mm";
+  });
+}
 
 window.sendSensorDistance = (mm) => {
-  document.getElementById("dist-slider").value = mm;
-  document.getElementById("dist-val").textContent = mm + " mm";
+  const sl = document.getElementById("dist-slider");
+  const vl = document.getElementById("dist-val");
+  if (sl) sl.value = mm;
+  if (vl) vl.textContent = mm + " mm";
   sendEspCommand(`DIST:${mm}`);
 };
 function renderHoldsMap() {
@@ -1567,22 +1677,25 @@ if (btnResetHoldsIfsc) {
 const btnReadLiveAlt = document.getElementById("btn-read-live-alt");
 if (btnReadLiveAlt) {
   btnReadLiveAlt.addEventListener("click", () => {
-    if (!altimeterEnabled) return alert("Attiva prima l'interruttore BMP581 nella barra in alto!");
+    if (!altimeterEnabled) return alert("Attiva prima il sensore BMP581 nella barra in alto!");
     document.getElementById("new-hold-height").value = currentAltitude.toFixed(2);
   });
 }
 
-document.getElementById("btn-add-hold").addEventListener("click", () => {
-  const name = document.getElementById("new-hold-name").value.trim();
-  const height = parseFloat(document.getElementById("new-hold-height").value);
-  if (!name || isNaN(height)) return;
-  holdsMap.push({ name, height: parseFloat(height.toFixed(2)) });
-  holdsMap.sort((a, b) => a.height - b.height);
-  document.getElementById("new-hold-name").value = "";
-  document.getElementById("new-hold-height").value = "";
-  saveHoldsMapToStorage();
-  renderHoldsMap();
-});
+const btnAddHold = document.getElementById("btn-add-hold");
+if (btnAddHold) {
+  btnAddHold.addEventListener("click", () => {
+    const name = document.getElementById("new-hold-name").value.trim();
+    const height = parseFloat(document.getElementById("new-hold-height").value);
+    if (!name || isNaN(height)) return;
+    holdsMap.push({ name, height: parseFloat(height.toFixed(2)) });
+    holdsMap.sort((a, b) => a.height - b.height);
+    document.getElementById("new-hold-name").value = "";
+    document.getElementById("new-hold-height").value = "";
+    saveHoldsMapToStorage();
+    renderHoldsMap();
+  });
+}
 
 window.removeHold = (idx) => {
   holdsMap.splice(idx, 1);
