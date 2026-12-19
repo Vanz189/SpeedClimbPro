@@ -2526,178 +2526,6 @@ document.getElementById("btn-save-championship").addEventListener("click", async
 // === FINE SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
 
 
-// === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581, FILTRO VELOCITÀ & F1 ===
-let telemetrySamples = new Array();
-let telemetryChart = null;
-let sectorRepHistory = new Array();
-let activeSectorStartM = 3.5;
-let activeSectorEndM = 9.5;
-let altBatchAlreadyFinalized = false;
-
-function getWallMaxHeight() {
-  const el = document.getElementById("wall-total-height-input");
-  return el ? (parseFloat(el.value) || 15.0) : 15.0;
-}
-
-function syncAthleteSectorLines() {
-  const maxH = getWallMaxHeight();
-  if (currentAthlete) {
-    activeSectorStartM = typeof currentAthlete.sectorStartM === "number" ? currentAthlete.sectorStartM : 3.5;
-    activeSectorEndM = typeof currentAthlete.sectorEndM === "number" ? currentAthlete.sectorEndM : 9.5;
-  } else {
-    const saved = JSON.parse(localStorage.getItem("mst_default_sec_lines") || "null");
-    if (saved) {
-      activeSectorStartM = saved.start;
-      activeSectorEndM = saved.end;
-    }
-  }
-  activeSectorStartM = Math.max(0.1, Math.min(maxH - 0.3, activeSectorStartM));
-  activeSectorEndM = Math.max(activeSectorStartM + 0.2, Math.min(maxH, activeSectorEndM));
-  updateSectorLinesVisual();
-}
-
-function updateSectorLinesVisual() {
-  const maxH = getWallMaxHeight();
-  const lineStart = document.getElementById("drag-line-start");
-  const lineEnd = document.getElementById("drag-line-end");
-  const inStart = document.getElementById("input-sec-start-m");
-  const inEnd = document.getElementById("input-sec-end-m");
-
-  const pctStart = Math.max(2, Math.min(95, (activeSectorStartM / maxH) * 100));
-  const pctEnd = Math.max(5, Math.min(98, (activeSectorEndM / maxH) * 100));
-
-  if (lineStart) lineStart.style.bottom = pctStart + "%";
-  if (lineEnd) lineEnd.style.bottom = pctEnd + "%";
-  if (inStart && document.activeElement !== inStart) inStart.value = activeSectorStartM.toFixed(2);
-  if (inEnd && document.activeElement !== inEnd) inEnd.value = activeSectorEndM.toFixed(2);
-}
-
-async function persistAthleteSectorLines() {
-  localStorage.setItem("mst_default_sec_lines", JSON.stringify({ start: activeSectorStartM, end: activeSectorEndM }));
-  if (currentAthlete) {
-    currentAthlete.sectorStartM = parseFloat(activeSectorStartM.toFixed(2));
-    currentAthlete.sectorEndM = parseFloat(activeSectorEndM.toFixed(2));
-    if (!isDemoMode && db) {
-      try {
-        await db.collection("athletes").doc(currentAthlete.id).update({
-          sectorStartM: currentAthlete.sectorStartM,
-          sectorEndM: currentAthlete.sectorEndM
-        });
-      } catch (e) {
-        console.error("Errore salvataggio righe settore atleta:", e);
-      }
-    }
-  }
-}
-
-function initSectorRepDraggers() {
-  const inStart = document.getElementById("input-sec-start-m");
-  const inEnd = document.getElementById("input-sec-end-m");
-
-  if (inStart) {
-    inStart.addEventListener("change", () => {
-      const maxH = getWallMaxHeight();
-      let val = parseFloat(inStart.value);
-      if (isNaN(val)) val = 0.5;
-      activeSectorStartM = Math.max(0.1, Math.min(maxH - 0.3, val));
-      if (activeSectorEndM <= activeSectorStartM) activeSectorEndM = Math.min(maxH, activeSectorStartM + 0.5);
-      updateSectorLinesVisual();
-      persistAthleteSectorLines();
-    });
-  }
-
-  if (inEnd) {
-    inEnd.addEventListener("change", () => {
-      const maxH = getWallMaxHeight();
-      let val = parseFloat(inEnd.value);
-      if (isNaN(val)) val = maxH;
-      activeSectorEndM = Math.max(activeSectorStartM + 0.2, Math.min(maxH, val));
-      updateSectorLinesVisual();
-      persistAthleteSectorLines();
-    });
-  }
-
-  const btnClearReps = document.getElementById("btn-clear-sector-reps");
-  if (btnClearReps) {
-    btnClearReps.addEventListener("click", () => {
-      sectorRepHistory = new Array();
-      renderSectorRepsTable();
-    });
-  }
-
-  syncAthleteSectorLines();
-}
-
-function renderSectorRepsTable() {
-  const tbody = document.getElementById("sector-reps-body");
-  if (!tbody) return;
-  if (sectorRepHistory.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" class="empty-msg">Nessun tentativo</td></tr>`;
-    return;
-  }
-  const bestTime = Math.min(...sectorRepHistory.map(r => r.timeSec));
-  tbody.innerHTML = sectorRepHistory.map((r, idx) => {
-    const diff = r.timeSec - bestTime;
-    const diffStr = diff === 0 ? `<strong style="color:var(--success)">BEST</strong>` : `<span style="color:var(--warning)">+${diff.toFixed(3)}s</span>`;
-    return `
-      <tr>
-        <td>#${idx + 1}</td>
-        <td><strong>${r.timeSec.toFixed(3)}s</strong></td>
-        <td>${r.speedMs.toFixed(2)} m/s</td>
-        <td>${diffStr}</td>
-      </tr>
-    `;
-  }).join("");
-}
-
-function evaluateSectorRepetitionFromSamples() {
-  if (currentMode !== "speed" || speedSubMode !== "sector_rep") return;
-  if (!telemetrySamples || telemetrySamples.length < 2) return;
-
-  const foundAttempts = new Array();
-  let tCrossStart = null;
-  const distM = Math.max(0.1, activeSectorEndM - activeSectorStartM);
-
-  for (let i = 1; i < telemetrySamples.length; i++) {
-    const p0 = telemetrySamples[i - 1];
-    const p1 = telemetrySamples[i];
-    const dh = p1.h - p0.h;
-
-    if (p0.h <= activeSectorStartM && p1.h >= activeSectorStartM && dh > 0.0001) {
-      const ratio = (activeSectorStartM - p0.h) / dh;
-      tCrossStart = p0.t + ratio * (p1.t - p0.t);
-    }
-
-    if (tCrossStart !== null && p0.h <= activeSectorEndM && p1.h >= activeSectorEndM && dh > 0.0001) {
-      const ratio = (activeSectorEndM - p0.h) / dh;
-      const tCrossEnd = p0.t + ratio * (p1.t - p0.t);
-      const duration = parseFloat((tCrossEnd - tCrossStart).toFixed(3));
-      if (duration >= 0.15) {
-        foundAttempts.push({ timeSec: duration, speedMs: distM / duration, distM });
-      }
-      tCrossStart = null;
-    }
-
-    if (p1.h < activeSectorStartM - 0.15) tCrossStart = null;
-  }
-
-  if (foundAttempts.length === 0) {
-    document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Quote Riga 1 (${activeSectorStartM.toFixed(2)}m) → Riga 2 (${activeSectorEndM.toFixed(2)}m) non attraversate</span>`;
-    if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(false, 0);
-    return;
-  }
-
-  foundAttempts.forEach(att => sectorRepHistory.push(att));
-  renderSectorRepsTable();
-
-  const bestInRun = foundAttempts.reduce((best, cur) => cur.timeSec < best.timeSec ? cur : best, foundAttempts[0]);
-  document.getElementById("main-clock").textContent = bestInRun.timeSec.toFixed(3);
-  document.getElementById("pb-diff").innerHTML = foundAttempts.length === 1
-    ? `<span class="pb-better">🎯 Tratto: ${bestInRun.timeSec.toFixed(3)}s (${bestInRun.speedMs.toFixed(2)} m/s)</span>`
-    : `<span class="pb-better">🎯 Rilevati ${foundAttempts.length} tentativi! Migliore: ${bestInRun.timeSec.toFixed(3)}s</span>`;
-
-  if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(true, bestInRun.timeSec);
-}
 function ingestAltimeterBatch(payload) {
   altBatchAlreadyFinalized = false;
   const harnessH = getActiveHarnessHeight();
@@ -2759,7 +2587,8 @@ function computeVerticalVelocities(samplesArr) {
   const totalDur = tEnd - tStart;
   if (totalDur <= 0.05) return;
 
-  const step = 0.15;
+  // Passo calibrato a 0.12s con smoothing leggero per non schiacciare i picchi reali
+  const step = 0.12;
   const regGrid = [];
   let srcIdx = 0;
 
@@ -2777,14 +2606,14 @@ function computeVerticalVelocities(samplesArr) {
   }
 
   for (let i = 0; i < regGrid.length; i++) {
-    const i0 = Math.max(0, i - 2);
-    const i1 = Math.min(regGrid.length - 1, i + 2);
+    const i0 = Math.max(0, i - 1);
+    const i1 = Math.min(regGrid.length - 1, i + 1);
     const dt = regGrid[i1].t - regGrid[i0].t;
     const dh = regGrid[i1].h - regGrid[i0].h;
-    regGrid[i].v = dt > 0.05 ? Math.max(0, dh / dt) : 0;
+    regGrid[i].v = dt > 0.04 ? Math.max(0, dh / dt) : 0;
   }
 
-  const alpha = 0.25;
+  const alpha = 0.45;
   for (let i = 1; i < regGrid.length; i++) {
     regGrid[i].v = alpha * regGrid[i].v + (1 - alpha) * regGrid[i - 1].v;
   }
@@ -2818,6 +2647,23 @@ function interpolateTimeAtHeight(targetH, samplesArr = telemetrySamples) {
       if (dh <= 0.0001) return p1.t;
       const ratio = (targetH - p0.h) / dh;
       return p0.t + ratio * (p1.t - p0.t);
+    }
+  }
+  return null;
+}
+
+function interpolateHeightAtTime(targetT, samplesArr) {
+  if (!samplesArr || samplesArr.length === 0) return null;
+  if (targetT <= samplesArr[0].t) return samplesArr[0].h;
+  if (targetT >= samplesArr[samplesArr.length - 1].t) return samplesArr[samplesArr.length - 1].h;
+  for (let i = 1; i < samplesArr.length; i++) {
+    const p0 = samplesArr[i - 1];
+    const p1 = samplesArr[i];
+    if (p0.t <= targetT && p1.t >= targetT) {
+      const dt = p1.t - p0.t;
+      if (dt <= 0.0001) return p1.h;
+      const ratio = (targetT - p0.t) / dt;
+      return p0.h + ratio * (p1.h - p0.h);
     }
   }
   return null;
@@ -2873,6 +2719,14 @@ const selTelA = document.getElementById("select-telemetry-run-a");
 const selTelB = document.getElementById("select-telemetry-run-b");
 if (selTelA) selTelA.addEventListener("change", renderTelemetryView);
 if (selTelB) selTelB.addEventListener("change", renderTelemetryView);
+let expandedHoldIdx = null;
+let currentGhostSamples = [];
+
+window.toggleTelemetryHoldCard = (idx) => {
+  expandedHoldIdx = (expandedHoldIdx === idx) ? null : idx;
+  renderTelemetryView();
+};
+
 function getSelectedTelemetryData(selectorValue) {
   if (selectorValue === "live") {
     const trimmedLive = trimDescentSamples(telemetrySamples.map(p => ({ ...p })));
@@ -2888,29 +2742,46 @@ function getSelectedTelemetryData(selectorValue) {
   return { samples: cloned, hrTrace: run.hrTrace || [] };
 }
 
+function getShortHoldLabel(holdName, idx) {
+  if (!holdName) return `${idx + 1}`;
+  if (holdName.toLowerCase().includes("top")) return "Top";
+  const numMatch = holdName.match(/\d+/);
+  return numMatch ? numMatch[0] : holdName;
+}
+
 function renderTelemetryView() {
   const overlaysEl = document.getElementById("wall-overlays");
+  const heatmapEl = document.getElementById("wall-f1-heatmap");
   const segListEl = document.getElementById("telemetry-segments-list");
   if (!overlaysEl || !segListEl) return;
 
   overlaysEl.innerHTML = "";
+  if (heatmapEl) heatmapEl.innerHTML = "";
+
   const sortedHolds = [...holdsMap].sort((a, b) => a.height - b.height);
+  const wallMaxH = getWallMaxHeight();
 
   const valA = selTelA ? selTelA.value : "live";
   const valB = selTelB ? selTelB.value : "";
   const dataA = getSelectedTelemetryData(valA);
   const dataB = valB !== "" ? getSelectedTelemetryData(valB) : { samples: [], hrTrace: [] };
   const activeSamples = dataA.samples;
+  currentGhostSamples = dataB.samples;
 
   if (!activeSamples || activeSamples.length < 2) {
     document.getElementById("replay-control-box").classList.add("hidden");
     document.getElementById("wall-replay-cursor").classList.add("hidden");
+    const ghostEl = document.getElementById("wall-ghost-cursor");
+    if (ghostEl) ghostEl.classList.add("hidden");
+
     segListEl.innerHTML = sortedHolds.length === 0
       ? `<p class="empty-msg" style="font-size:0.8rem;">Nessuna presa mappata in ⚙️ Impostazioni.</p>`
-      : sortedHolds.map(hold => `
+      : sortedHolds.map((hold, idx) => `
         <div class="tel-seg-card">
-          <div class="tel-seg-top"><span>${hold.name}</span><strong style="color:var(--primary)">${hold.height.toFixed(2)} m</strong></div>
-          <div class="tel-seg-sub"><span>Quota mappata</span><span>In attesa salita</span></div>
+          <div class="tel-seg-top">
+            <span class="tel-hold-num">${getShortHoldLabel(hold.name, idx)}</span>
+            <span style="color:var(--text-muted); font-size:0.75rem;">--</span>
+          </div>
         </div>
       `).join("");
     return;
@@ -2919,24 +2790,39 @@ function renderTelemetryView() {
   const totalTime = activeSamples[activeSamples.length - 1].t - activeSamples[0].t;
   const maxHeightReached = Math.max(...activeSamples.map(s => s.h));
   const avgSpeed = totalTime > 0 ? (maxHeightReached / totalTime) : 0;
-  const maxSpeed = Math.max(...activeSamples.map(s => s.v));
-
-  document.getElementById("tel-avg-speed").textContent = avgSpeed.toFixed(2) + " m/s";
-  document.getElementById("tel-max-speed").textContent = maxSpeed.toFixed(2) + " m/s";
-  document.getElementById("tel-total-height").textContent = maxHeightReached.toFixed(2) + " m";
 
   const splitsA = computeSectorSplitsForRun(activeSamples, sortedHolds);
   const splitsB = dataB.samples.length >= 2 ? computeSectorSplitsForRun(dataB.samples, sortedHolds) : [];
   const allHistoricalRuns = currentRunsHistory.filter(r => r.telemetry && r.telemetry.length >= 2 && r.outcome === "Valida");
   const allHistoricalSplits = allHistoricalRuns.map(r => computeSectorSplitsForRun(r.telemetry, sortedHolds));
 
+  // Allinea Picco Max alla velocita' massima reale raggiunta nei settori/curva
+  const curvePeak = Math.max(...activeSamples.map(s => s.v));
+  const splitsPeak = splitsA.reduce((m, s) => (s && s.speed > m ? s.speed : m), 0);
+  const maxSpeed = Math.max(curvePeak, splitsPeak);
+
+  document.getElementById("tel-avg-speed").textContent = avgSpeed.toFixed(2) + " m/s";
+  document.getElementById("tel-max-speed").textContent = maxSpeed.toFixed(2) + " m/s";
+  document.getElementById("tel-total-height").textContent = maxHeightReached.toFixed(2) + " m";
+
+  let prevH = 0;
+  let heatmapHtml = "";
+
   segListEl.innerHTML = sortedHolds.map((hold, idx) => {
+    const shortLabel = getShortHoldLabel(hold.name, idx);
     const sA = splitsA[idx];
+    const segBottomPct = Math.max(0, Math.min(100, (prevH / wallMaxH) * 100));
+    const segTopPct = Math.max(0, Math.min(100, (hold.height / wallMaxH) * 100));
+    const segHeightPct = Math.max(0.5, segTopPct - segBottomPct);
+    prevH = hold.height;
+
     if (!sA) {
       return `
         <div class="tel-seg-card">
-          <div class="tel-seg-top"><span>${hold.name}</span><strong style="color:var(--primary)">${hold.height.toFixed(2)} m</strong></div>
-          <div class="tel-seg-sub"><span>Quota mappata</span><span>Non raggiunta</span></div>
+          <div class="tel-seg-top">
+            <span class="tel-hold-num">${shortLabel}</span>
+            <span style="color:var(--text-muted); font-size:0.75rem;">--</span>
+          </div>
         </div>
       `;
     }
@@ -2946,40 +2832,52 @@ function renderTelemetryView() {
     }, Infinity);
 
     const sB = splitsB[idx];
-    let f1Class = "";
-    let f1Badge = "";
+    let f1Class = "f1-green";
 
     if (sA.dt <= bestHistDt + 0.002 && allHistoricalSplits.length > 0) {
       f1Class = "f1-purple";
-      f1Badge = "🟪 ";
     } else if (sB) {
-      if (sA.dt <= sB.dt) {
-        f1Class = "f1-green";
-        f1Badge = "🟩 ";
-      } else {
-        f1Class = "f1-yellow";
-        f1Badge = "🟨 ";
-      }
-    } else if (sA.speed >= avgSpeed * 1.05) {
+      f1Class = (sA.dt <= sB.dt) ? "f1-green" : "f1-yellow";
+    } else if (sA.speed >= avgSpeed * 1.02) {
       f1Class = "f1-green";
-    } else if (sA.speed <= avgSpeed * 0.92) {
+    } else {
       f1Class = "f1-yellow";
     }
 
-    const deltaStr = sB ? ` (${(sA.dt - sB.dt >= 0 ? "+" : "") + (sA.dt - sB.dt).toFixed(3)}s)` : "";
+    heatmapHtml += `<div class="wall-f1-seg ${f1Class}" style="bottom:${segBottomPct}%; height:${segHeightPct}%;"></div>`;
+
+    // Distacco cumulativo (Gap) rispetto alla salita selezionata in Confronto
+    let cumGapHtml = "";
+    if (sB) {
+      const cumGap = sA.t - sB.t;
+      const sign = cumGap >= 0 ? "+" : "";
+      const gapCls = cumGap <= 0 ? "ahead" : "behind";
+      cumGapHtml = `<span class="tel-gap-badge ${gapCls}">${sign}${cumGap.toFixed(2)}s</span>`;
+    }
+
+    const isExpanded = (expandedHoldIdx === idx);
+    const deltaTrattoStr = sB ? ` (${(sA.dt - sB.dt >= 0 ? "+" : "") + (sA.dt - sB.dt).toFixed(3)}s)` : "";
+
     return `
-      <div class="tel-seg-card ${f1Class}">
+      <div class="tel-seg-card ${f1Class}" onclick="toggleTelemetryHoldCard(${idx})">
         <div class="tel-seg-top">
-          <span>${f1Badge}${hold.name} (${hold.height.toFixed(2)}m)</span>
-          <strong>${sA.t.toFixed(3)}s</strong>
+          <strong class="tel-hold-num" style="font-size:0.9rem;">${shortLabel}</strong>
+          <div>
+            <strong>${sA.t.toFixed(3)}s</strong>
+            ${cumGapHtml}
+          </div>
         </div>
-        <div class="tel-seg-sub">
-          <span>Tratto: +${sA.dt.toFixed(3)}s${deltaStr}</span>
-          <strong>${sA.speed.toFixed(2)} m/s</strong>
-        </div>
+        ${isExpanded ? `
+          <div class="tel-seg-details-drawer">
+            <span>Tratto: <strong>+${sA.dt.toFixed(3)}s</strong>${deltaTrattoStr}</span>
+            <span>Vel: <strong style="color:var(--text-main)">${sA.speed.toFixed(2)} m/s</strong></span>
+          </div>
+        ` : ""}
       </div>
     `;
   }).join("");
+
+  if (heatmapEl) heatmapEl.innerHTML = heatmapHtml;
 
   const replayBox = document.getElementById("replay-control-box");
   const slider = document.getElementById("telemetry-replay-slider");
@@ -3002,9 +2900,31 @@ function updateReplayCursor(idx, samplesArr = telemetrySamples) {
   const cursor = document.getElementById("wall-replay-cursor");
   const label = document.getElementById("replay-cursor-label");
   const readout = document.getElementById("replay-readout");
+  const ghostCursor = document.getElementById("wall-ghost-cursor");
+
   if (cursor) cursor.style.bottom = pctBottom + "%";
   if (label) label.textContent = sample.t.toFixed(2) + "s";
-  if (readout) readout.textContent = `${sample.t.toFixed(3)}s • ${sample.h.toFixed(2)} m • ${sample.v.toFixed(2)} m/s`;
+
+  let ghostInfo = "";
+  if (ghostCursor && currentGhostSamples && currentGhostSamples.length >= 2) {
+    const ghostH = interpolateHeightAtTime(sample.t, currentGhostSamples);
+    if (ghostH !== null) {
+      const ghostPct = Math.max(0, Math.min(98, (ghostH / wallMaxH) * 100));
+      ghostCursor.classList.remove("hidden");
+      ghostCursor.style.bottom = ghostPct + "%";
+      const diffM = sample.h - ghostH;
+      const signM = diffM >= 0 ? "+" : "";
+      ghostInfo = ` • ${signM}${diffM.toFixed(2)} m vs Ghost`;
+    } else {
+      ghostCursor.classList.add("hidden");
+    }
+  } else if (ghostCursor) {
+    ghostCursor.classList.add("hidden");
+  }
+
+  if (readout) {
+    readout.textContent = `${sample.t.toFixed(3)}s • ${sample.h.toFixed(2)} m (${sample.v.toFixed(2)} m/s)${ghostInfo}`;
+  }
 }
 
 function interpolateHrAtTime(tSec, hrTrace) {
@@ -3016,7 +2936,6 @@ function interpolateHrAtTime(tSec, hrTrace) {
   }
   return closest;
 }
-
 function renderTelemetryChart(samplesArr = telemetrySamples, hrTrace = liveHrTrace) {
   if (typeof Chart === "undefined" || !samplesArr || samplesArr.length < 2) return;
   const ctx = document.getElementById("telemetry-chart").getContext("2d");
@@ -3034,12 +2953,12 @@ function renderTelemetryChart(samplesArr = telemetrySamples, hrTrace = liveHrTra
       fill: true
     },
     {
-      label: "Velocità Filtrata (m/s)",
+      label: "Velocità (m/s)",
       data: samplesArr.map(s => s.v),
       borderColor: "#22c55e",
       backgroundColor: "transparent",
       yAxisID: "y1",
-      tension: 0.4,
+      tension: 0.35,
       pointRadius: 0
     }
   ];
@@ -3100,6 +3019,7 @@ function renderTelemetryChart(samplesArr = telemetrySamples, hrTrace = liveHrTra
   });
 }
 // === FINE SEZIONE 12: TELEMETRIA ALTIMETRO BMP581, FILTRO VELOCITÀ & F1 ===
+
 
 
 // === INIZIO SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===

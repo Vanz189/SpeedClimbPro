@@ -722,27 +722,97 @@ th { color: var(--text-muted); font-size: 0.8rem; }
 /* === FINE SEZIONE 4: CARD, TABELLE, STORICO, TELEMETRIA E NAVIGAZIONE === */
 
 
-/* === SEZIONE 5: COLORI SETTORI TELEMETRIA FORMULA 1 (VIOLA / VERDE / GIALLO) === */
+/* === SEZIONE 5: COLORI SETTORI TELEMETRIA FORMULA 1, HEATMAP & REPLAY GHOST === */
+.tel-seg-card {
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.tel-seg-card:active {
+  transform: scale(0.985);
+}
+
 .tel-seg-card.f1-purple {
   border-left-width: 5px;
   border-left-color: #a855f7;
   background: rgba(168, 85, 247, 0.14);
 }
-.tel-seg-card.f1-purple strong { color: #d8b4fe; }
+.tel-seg-card.f1-purple .tel-hold-num { color: #d8b4fe; }
 
 .tel-seg-card.f1-green {
   border-left-width: 5px;
   border-left-color: #22c55e;
   background: rgba(34, 197, 94, 0.14);
 }
-.tel-seg-card.f1-green strong { color: #86efac; }
+.tel-seg-card.f1-green .tel-hold-num { color: #86efac; }
 
 .tel-seg-card.f1-yellow {
   border-left-width: 5px;
   border-left-color: #eab308;
   background: rgba(234, 179, 8, 0.12);
 }
-.tel-seg-card.f1-yellow strong { color: #fde047; }
+.tel-seg-card.f1-yellow .tel-hold-num { color: #fde047; }
+
+.tel-gap-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  margin-left: 5px;
+}
+.tel-gap-badge.ahead {
+  background: rgba(34, 197, 94, 0.25);
+  color: #86efac;
+}
+.tel-gap-badge.behind {
+  background: rgba(234, 179, 8, 0.25);
+  color: #fde047;
+}
+
+.tel-seg-details-drawer {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+/* Barra Verticale F1 lungo il bordo destro della foto parete */
+.wall-f1-heatmap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 9px;
+  z-index: 4;
+  pointer-events: none;
+  background: rgba(15, 23, 42, 0.45);
+  border-left: 1px solid rgba(255, 255, 255, 0.15);
+}
+.wall-f1-seg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid rgba(2, 6, 23, 0.55);
+}
+.wall-f1-seg.f1-purple { background: #a855f7; }
+.wall-f1-seg.f1-green  { background: #22c55e; }
+.wall-f1-seg.f1-yellow { background: #eab308; }
+
+/* Secondo cursore Ghost (Confronto / PB) nel replay parete */
+.replay-cursor.ghost {
+  background: #a855f7;
+  box-shadow: 0 0 8px #a855f7;
+  z-index: 4;
+}
+.replay-cursor.ghost span {
+  left: auto;
+  right: 12px;
+  background: #a855f7;
+  color: #ffffff;
+}
 
 /* Colonna settori scorrevole alla stessa altezza della foto parete */
 #telemetry-segments-list {
@@ -751,5 +821,4 @@ th { color: var(--text-muted); font-size: 0.8rem; }
   padding-right: 4px;
   overscroll-behavior: contain;
 }
-
 /* === FINE SEZIONE 5 === */

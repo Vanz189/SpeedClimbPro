@@ -406,7 +406,7 @@
     <!-- === FINE SEZIONE 4B: VISTA GARE & TORNEI === -->
 
 
-    <!-- === INIZIO SEZIONE 5: VISTA ANALISI (TELEMETRIA BMP581 + STORICO) === -->
+       <!-- === INIZIO SEZIONE 5: VISTA ANALISI (TELEMETRIA BMP581 + STORICO) === -->
     <main id="tab-analysis" class="tab-content">
       <div class="submode-switcher" style="margin-bottom:12px;">
         <button id="sub-telemetry-btn" class="submode-btn active">📈 Telemetria F1</button>
@@ -446,14 +446,18 @@
           <div class="telemetry-split-view">
             <div class="wall-wrapper" id="wall-container">
               <img src="parete.png?v=2" onerror="if(!this.dataset.t){this.dataset.t=1;this.src='parete.jpg';}else if(this.dataset.t==1){this.dataset.t=2;this.src='parete.jpeg';}" alt="Parete Speed" class="wall-photo" id="wall-photo-img" />
+              <div id="wall-f1-heatmap" class="wall-f1-heatmap"></div>
               <div id="wall-overlays"></div>
+              <div id="wall-ghost-cursor" class="replay-cursor ghost hidden">
+                <span id="ghost-cursor-label">PB</span>
+              </div>
               <div id="wall-replay-cursor" class="replay-cursor hidden">
                 <span id="replay-cursor-label">0.00s</span>
               </div>
             </div>
 
             <div class="telemetry-details">
-              <h4 style="font-size:0.85rem; color:var(--text-muted); margin-bottom:8px;">Analisi 20 Prese & Top (F1)</h4>
+              <h4 style="font-size:0.82rem; color:var(--text-muted); margin-bottom:8px;">Prese & Top <small style="font-weight:400;">(tocca per dettaglio)</small></h4>
               <div id="telemetry-segments-list">
                 <p class="empty-msg" style="font-size:0.8rem;">Completa una salita con BMP581 attivo per vedere i settori F1.</p>
               </div>
@@ -461,9 +465,9 @@
           </div>
 
           <div id="replay-control-box" class="hidden" style="margin-top:12px; background:var(--bg-dark); padding:10px; border-radius:10px;">
-            <div style="display:flex; justify-content:space-between; font-size:0.8rem; margin-bottom:4px;">
-              <span>🎬 Replay Posizione Bacino:</span>
-              <strong id="replay-readout">0.000s • 0.00 m • 0.00 m/s</strong>
+            <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-bottom:4px;">
+              <span>🎬 Replay Bacino:</span>
+              <strong id="replay-readout">0.000s • 0.00 m</strong>
             </div>
             <input type="range" id="telemetry-replay-slider" min="0" max="100" value="0" style="margin-bottom:0;" />
           </div>
