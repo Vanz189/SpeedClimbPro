@@ -3044,37 +3044,63 @@ function renderTelemetryView() {
   const cursor = document.getElementById("wall-replay-cursor");
   replayBox.classList.remove("hidden");
   cursor.classList.remove("hidden");
-  slider.max = activeSamples.length - 1;
-  slider.value = 0;
-  updateReplayCursor(0, activeSamples);
-  slider.oninput = (e) => updateReplayCursor(parseInt(e.target.value), activeSamples);
+
+  const tMin = activeSamples[0].t;
+  const tMax = activeSamples[activeSamples.length - 1].t;
+  slider.min = tMin.toFixed(2);
+  slider.max = tMax.toFixed(2);
+  slider.step = "0.02";
+  slider.value = tMin.toFixed(2);
+
+  updateReplayCursorAtTime(tMin, activeSamples);
+  slider.oninput = (e) => updateReplayCursorAtTime(parseFloat(e.target.value), activeSamples);
 
   renderTelemetryChart(activeSamples, dataA.hrTrace);
 }
 
-function updateReplayCursor(idx, samplesArr = telemetrySamples) {
-  const sample = samplesArr[idx];
-  if (!sample) return;
+function interpolateVelocityAtTime(targetT, samplesArr) {
+  if (!samplesArr || samplesArr.length === 0) return 0;
+  if (targetT <= samplesArr[0].t) return samplesArr[0].v || 0;
+  if (targetT >= samplesArr[samplesArr.length - 1].t) return samplesArr[samplesArr.length - 1].v || 0;
+  for (let i = 1; i < samplesArr.length; i++) {
+    const p0 = samplesArr[i - 1];
+    const p1 = samplesArr[i];
+    if (p0.t <= targetT && p1.t >= targetT) {
+      const dt = p1.t - p0.t;
+      if (dt <= 0.0001) return p1.v || 0;
+      const ratio = (targetT - p0.t) / dt;
+      return (p0.v || 0) + ratio * ((p1.v || 0) - (p0.v || 0));
+    }
+  }
+  return 0;
+}
+
+function updateReplayCursorAtTime(targetT, samplesArr = telemetrySamples) {
+  if (!samplesArr || samplesArr.length < 2) return;
+  const interpH = interpolateHeightAtTime(targetT, samplesArr);
+  const interpV = interpolateVelocityAtTime(targetT, samplesArr);
+  if (interpH === null) return;
+
   const wallMaxH = getWallMaxHeight();
-  const pctBottom = Math.max(0, Math.min(98, (sample.h / wallMaxH) * 100));
+  const pctBottom = Math.max(0, Math.min(98, (interpH / wallMaxH) * 100));
   const cursor = document.getElementById("wall-replay-cursor");
   const label = document.getElementById("replay-cursor-label");
   const readout = document.getElementById("replay-readout");
   const ghostCursor = document.getElementById("wall-ghost-cursor");
 
   if (cursor) cursor.style.bottom = pctBottom + "%";
-  if (label) label.textContent = sample.t.toFixed(2) + "s";
+  if (label) label.textContent = targetT.toFixed(2) + "s";
 
   let ghostInfo = "";
   if (ghostCursor && currentGhostSamples && currentGhostSamples.length >= 2) {
-    const ghostH = interpolateHeightAtTime(sample.t, currentGhostSamples);
+    const ghostH = interpolateHeightAtTime(targetT, currentGhostSamples);
     if (ghostH !== null) {
       const ghostPct = Math.max(0, Math.min(98, (ghostH / wallMaxH) * 100));
       ghostCursor.classList.remove("hidden");
       ghostCursor.style.bottom = ghostPct + "%";
-      const diffM = sample.h - ghostH;
+      const diffM = interpH - ghostH;
       const signM = diffM >= 0 ? "+" : "";
-      ghostInfo = ` • ${signM}${diffM.toFixed(2)} m vs Ghost`;
+      ghostInfo = ` • ${signM}${diffM.toFixed(2)} m vs Rif. B`;
     } else {
       ghostCursor.classList.add("hidden");
     }
@@ -3083,9 +3109,10 @@ function updateReplayCursor(idx, samplesArr = telemetrySamples) {
   }
 
   if (readout) {
-    readout.textContent = `${sample.t.toFixed(3)}s • ${sample.h.toFixed(2)} m (${sample.v.toFixed(2)} m/s)${ghostInfo}`;
+    readout.textContent = `${targetT.toFixed(2)}s • ${interpH.toFixed(2)} m (${interpV.toFixed(2)} m/s)${ghostInfo}`;
   }
 }
+
 
 function interpolateHrAtTime(tSec, hrTrace) {
   if (!hrTrace || hrTrace.length === 0) return null;
