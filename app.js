@@ -2525,7 +2525,178 @@ document.getElementById("btn-save-championship").addEventListener("click", async
 });
 // === FINE SEZIONE 11: MOTORE SFIDA SPEED, COPPIE E CAMPIONATO ===
 
+// === INIZIO SEZIONE 12: TELEMETRIA ALTIMETRO BMP581, FILTRO VELOCITÀ & F1 ===
+let telemetrySamples = new Array();
+let telemetryChart = null;
+let sectorRepHistory = new Array();
+let activeSectorStartM = 3.5;
+let activeSectorEndM = 9.5;
+let altBatchAlreadyFinalized = false;
 
+function getWallMaxHeight() {
+  const el = document.getElementById("wall-total-height-input");
+  return el ? (parseFloat(el.value) || 15.0) : 15.0;
+}
+
+function syncAthleteSectorLines() {
+  const maxH = getWallMaxHeight();
+  if (currentAthlete) {
+    activeSectorStartM = typeof currentAthlete.sectorStartM === "number" ? currentAthlete.sectorStartM : 3.5;
+    activeSectorEndM = typeof currentAthlete.sectorEndM === "number" ? currentAthlete.sectorEndM : 9.5;
+  } else {
+    const saved = JSON.parse(localStorage.getItem("mst_default_sec_lines") || "null");
+    if (saved) {
+      activeSectorStartM = saved.start;
+      activeSectorEndM = saved.end;
+    }
+  }
+  activeSectorStartM = Math.max(0.1, Math.min(maxH - 0.3, activeSectorStartM));
+  activeSectorEndM = Math.max(activeSectorStartM + 0.2, Math.min(maxH, activeSectorEndM));
+  updateSectorLinesVisual();
+}
+
+function updateSectorLinesVisual() {
+  const maxH = getWallMaxHeight();
+  const lineStart = document.getElementById("drag-line-start");
+  const lineEnd = document.getElementById("drag-line-end");
+  const inStart = document.getElementById("input-sec-start-m");
+  const inEnd = document.getElementById("input-sec-end-m");
+
+  const pctStart = Math.max(2, Math.min(95, (activeSectorStartM / maxH) * 100));
+  const pctEnd = Math.max(5, Math.min(98, (activeSectorEndM / maxH) * 100));
+
+  if (lineStart) lineStart.style.bottom = pctStart + "%";
+  if (lineEnd) lineEnd.style.bottom = pctEnd + "%";
+  if (inStart && document.activeElement !== inStart) inStart.value = activeSectorStartM.toFixed(2);
+  if (inEnd && document.activeElement !== inEnd) inEnd.value = activeSectorEndM.toFixed(2);
+}
+
+async function persistAthleteSectorLines() {
+  localStorage.setItem("mst_default_sec_lines", JSON.stringify({ start: activeSectorStartM, end: activeSectorEndM }));
+  if (currentAthlete) {
+    currentAthlete.sectorStartM = parseFloat(activeSectorStartM.toFixed(2));
+    currentAthlete.sectorEndM = parseFloat(activeSectorEndM.toFixed(2));
+    if (!isDemoMode && db) {
+      try {
+        await db.collection("athletes").doc(currentAthlete.id).update({
+          sectorStartM: currentAthlete.sectorStartM,
+          sectorEndM: currentAthlete.sectorEndM
+        });
+      } catch (e) {
+        console.error("Errore salvataggio righe settore atleta:", e);
+      }
+    }
+  }
+}
+
+function initSectorRepDraggers() {
+  const inStart = document.getElementById("input-sec-start-m");
+  const inEnd = document.getElementById("input-sec-end-m");
+
+  if (inStart) {
+    inStart.addEventListener("change", () => {
+      const maxH = getWallMaxHeight();
+      let val = parseFloat(inStart.value);
+      if (isNaN(val)) val = 0.5;
+      activeSectorStartM = Math.max(0.1, Math.min(maxH - 0.3, val));
+      if (activeSectorEndM <= activeSectorStartM) activeSectorEndM = Math.min(maxH, activeSectorStartM + 0.5);
+      updateSectorLinesVisual();
+      persistAthleteSectorLines();
+    });
+  }
+
+  if (inEnd) {
+    inEnd.addEventListener("change", () => {
+      const maxH = getWallMaxHeight();
+      let val = parseFloat(inEnd.value);
+      if (isNaN(val)) val = maxH;
+      activeSectorEndM = Math.max(activeSectorStartM + 0.2, Math.min(maxH, val));
+      updateSectorLinesVisual();
+      persistAthleteSectorLines();
+    });
+  }
+
+  const btnClearReps = document.getElementById("btn-clear-sector-reps");
+  if (btnClearReps) {
+    btnClearReps.addEventListener("click", () => {
+      sectorRepHistory = new Array();
+      renderSectorRepsTable();
+    });
+  }
+
+  syncAthleteSectorLines();
+}
+
+function renderSectorRepsTable() {
+  const tbody = document.getElementById("sector-reps-body");
+  if (!tbody) return;
+  if (sectorRepHistory.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-msg">Nessun tentativo</td></tr>`;
+    return;
+  }
+  const bestTime = Math.min(...sectorRepHistory.map(r => r.timeSec));
+  tbody.innerHTML = sectorRepHistory.map((r, idx) => {
+    const diff = r.timeSec - bestTime;
+    const diffStr = diff === 0 ? `<strong style="color:var(--success)">BEST</strong>` : `<span style="color:var(--warning)">+${diff.toFixed(3)}s</span>`;
+    return `
+      <tr>
+        <td>#${idx + 1}</td>
+        <td><strong>${r.timeSec.toFixed(3)}s</strong></td>
+        <td>${r.speedMs.toFixed(2)} m/s</td>
+        <td>${diffStr}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function evaluateSectorRepetitionFromSamples() {
+  if (currentMode !== "speed" || speedSubMode !== "sector_rep") return;
+  if (!telemetrySamples || telemetrySamples.length < 2) return;
+
+  const foundAttempts = new Array();
+  let tCrossStart = null;
+  const distM = Math.max(0.1, activeSectorEndM - activeSectorStartM);
+
+  for (let i = 1; i < telemetrySamples.length; i++) {
+    const p0 = telemetrySamples[i - 1];
+    const p1 = telemetrySamples[i];
+    const dh = p1.h - p0.h;
+
+    if (p0.h <= activeSectorStartM && p1.h >= activeSectorStartM && dh > 0.0001) {
+      const ratio = (activeSectorStartM - p0.h) / dh;
+      tCrossStart = p0.t + ratio * (p1.t - p0.t);
+    }
+
+    if (tCrossStart !== null && p0.h <= activeSectorEndM && p1.h >= activeSectorEndM && dh > 0.0001) {
+      const ratio = (activeSectorEndM - p0.h) / dh;
+      const tCrossEnd = p0.t + ratio * (p1.t - p0.t);
+      const duration = parseFloat((tCrossEnd - tCrossStart).toFixed(3));
+      if (duration >= 0.15) {
+        foundAttempts.push({ timeSec: duration, speedMs: distM / duration, distM });
+      }
+      tCrossStart = null;
+    }
+
+    if (p1.h < activeSectorStartM - 0.15) tCrossStart = null;
+  }
+
+  if (foundAttempts.length === 0) {
+    document.getElementById("pb-diff").innerHTML = `<span class="pb-worse">⚠️ Quote Riga 1 (${activeSectorStartM.toFixed(2)}m) → Riga 2 (${activeSectorEndM.toFixed(2)}m) non attraversate</span>`;
+    if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(false, 0);
+    return;
+  }
+
+  foundAttempts.forEach(att => sectorRepHistory.push(att));
+  renderSectorRepsTable();
+
+  const bestInRun = foundAttempts.reduce((best, cur) => cur.timeSec < best.timeSec ? cur : best, foundAttempts[0]);
+  document.getElementById("main-clock").textContent = bestInRun.timeSec.toFixed(3);
+  document.getElementById("pb-diff").innerHTML = foundAttempts.length === 1
+    ? `<span class="pb-better">🎯 Tratto: ${bestInRun.timeSec.toFixed(3)}s (${bestInRun.speedMs.toFixed(2)} m/s)</span>`
+    : `<span class="pb-better">🎯 Rilevati ${foundAttempts.length} tentativi! Migliore: ${bestInRun.timeSec.toFixed(3)}s</span>`;
+
+  if (typeof stopAutoVideoRecording === "function") stopAutoVideoRecording(true, bestInRun.timeSec);
+}
 function ingestAltimeterBatch(payload) {
   altBatchAlreadyFinalized = false;
   const harnessH = getActiveHarnessHeight();
