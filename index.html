@@ -36,50 +36,30 @@
   <div id="app-screen" class="screen">
     
     <header class="top-bar">
-      <div class="brand" style="display:flex; align-items:center; gap:8px;">
-        <img src="logo.png" alt="Logo" style="width:28px; height:28px; object-fit:contain; border-radius:6px; background:white; padding:2px;" />
-        <span>MONKEY'S SPEED TEAM</span>
+      <div class="brand" style="display:flex; align-items:center; gap:6px;">
+        <img src="logo.png" alt="Logo" style="width:26px; height:26px; object-fit:contain; border-radius:6px; background:white; padding:2px;" />
+        <span style="font-size:0.82rem;">MONKEY'S SPEED</span>
       </div>
       <div class="ble-controls">
         <button id="btn-ble-esp" class="badge-btn disconnected">
-          🔵 ESP32: <span id="esp-status">Off</span>
+          🔵 ESP: <span id="esp-status">Off</span>
+        </button>
+        <button id="btn-toggle-bmp" class="badge-btn disconnected">
+          📏 <span id="bmp-badge-text">Off</span>
         </button>
         <button id="btn-ble-hr" class="badge-btn disconnected">
-          ❤️ <span id="hr-live">--</span> BPM
+          ❤️ <span id="hr-live">--</span>
         </button>
       </div>
     </header>
 
-    <section class="athlete-bar">
-      <div class="athlete-select-group">
-        <select id="select-athlete">
-          <option value="">-- Seleziona Atleta --</option>
-        </select>
-        <span style="display:flex; align-items:center; gap:4px; background:var(--bg-dark); padding:4px 8px; border-radius:8px; border:1px solid var(--border); font-size:0.8rem;" title="Altezza imbrago da terra">
-          📏 <input type="number" id="athlete-harness-height" value="1.05" step="0.01" min="0" max="2.5" style="width:52px; padding:2px; margin:0; font-size:0.85rem; text-align:center;" />m
-        </span>
-      </div>
-      <div class="athlete-stats-row">
-        <span>PB: <strong id="athlete-pb">--.--- s</strong></span>
-        <span>Rec: <input type="number" id="athlete-target-hr" value="120" min="60" max="200" style="width:54px; padding:3px 4px; margin:0; font-size:0.82rem; text-align:center;" title="BPM target prima della prossima salita" /> bpm</span>
-        <label class="toggle-switch">
-          <input type="checkbox" id="toggle-altimeter" />
-          <span class="slider"></span>
-          <span class="toggle-label">BMP581</span>
-        </label>
-      </div>
-      <!-- Barra stato recupero cardio Rosso/Verde (non bloccante) -->
-      <div id="hr-readiness-box" class="hr-readiness-box waiting">
-        <div class="hr-readiness-header">
-          <span id="hr-readiness-text">❤️ Connetti fascia cardio per stato recupero</span>
-          <span id="live-altitude" style="font-size:0.75rem; opacity:0.8;">0.00 m</span>
-        </div>
-        <div class="hr-bar-track">
-          <div id="hr-bar-fill" class="hr-bar-fill" style="width: 0%;"></div>
-        </div>
-      </div>
+    <section class="athlete-bar" style="padding:8px 10px;">
+      <select id="select-athlete" style="margin-bottom:0;">
+        <option value="">-- Seleziona Atleta --</option>
+      </select>
     </section>
     <!-- === FINE SEZIONE 3: APP PRINCIPALE E INTESTAZIONE === -->
+
 
 
 
@@ -449,7 +429,7 @@
               <div id="wall-f1-heatmap" class="wall-f1-heatmap"></div>
               <div id="wall-overlays"></div>
               <div id="wall-ghost-cursor" class="replay-cursor ghost hidden">
-                <span id="ghost-cursor-label">PB</span>
+                <span id="ghost-cursor-label">Rif. B</span>
               </div>
               <div id="wall-replay-cursor" class="replay-cursor hidden">
                 <span id="replay-cursor-label">0.00s</span>

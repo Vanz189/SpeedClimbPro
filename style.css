@@ -98,6 +98,7 @@ input, select {
 }
 .badge-btn.disconnected { background: #334155; }
 .badge-btn.connected { background: #15803d; border-color: #22c55e; }
+.badge-btn.recovering { background: #b91c1c; border-color: #ef4444; }
 
 .athlete-bar {
   background: var(--bg-card);
@@ -117,14 +118,7 @@ input, select {
 }
 .athlete-stats-row strong { color: var(--success); font-size: 1rem; }
 
-.hr-readiness-box {
-  margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-dark);
-  transition: all 0.3s ease;
-}
+
 .hr-readiness-header {
   display: flex;
   justify-content: space-between;

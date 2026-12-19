@@ -197,9 +197,17 @@ let isCountingDownDelay = false;
 let delayCountdownTimer = null;
 
 function getActiveHarnessHeight() {
-  const el = document.getElementById("athlete-harness-height");
-  const val = el ? parseFloat(el.value) : 1.05;
-  return isNaN(val) ? 1.05 : val;
+  if (currentAthlete && typeof currentAthlete.harnessHeight === "number") {
+    return currentAthlete.harnessHeight;
+  }
+  return 1.05;
+}
+
+function getActiveTargetHr() {
+  if (currentAthlete && typeof currentAthlete.targetHr === "number") {
+    return currentAthlete.targetHr;
+  }
+  return 120;
 }
 
 document.getElementById("btn-login").addEventListener("click", async () => {
@@ -344,10 +352,25 @@ document.getElementById("react-game-type").addEventListener("change", (e) => {
   document.getElementById("react-target-row").classList.toggle("hidden", isVs || e.target.value === "memory");
 });
 
-document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
-  altimeterEnabled = e.target.checked;
-  sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
-});
+const btnToggleBmp = document.getElementById("btn-toggle-bmp");
+if (btnToggleBmp) {
+  btnToggleBmp.addEventListener("click", () => {
+    altimeterEnabled = !altimeterEnabled;
+    const txtEl = document.getElementById("bmp-badge-text");
+    if (altimeterEnabled) {
+      btnToggleBmp.classList.remove("disconnected");
+      btnToggleBmp.classList.add("connected");
+      const hInit = getActiveHarnessHeight();
+      currentAltitude = hInit;
+      if (txtEl) txtEl.textContent = hInit.toFixed(2) + "m";
+    } else {
+      btnToggleBmp.classList.remove("connected");
+      btnToggleBmp.classList.add("disconnected");
+      if (txtEl) txtEl.textContent = "Off";
+    }
+    sendEspCommand(altimeterEnabled ? "ALT:1" : "ALT:0");
+  });
+}
 // === FINE SEZIONE 5: LOGIN E NAVIGAZIONE ===
 
 
@@ -357,30 +380,23 @@ document.getElementById("toggle-altimeter").addEventListener("change", (e) => {
 let respondedPongNodes = new Set();
 
 function updateHrReadinessBar() {
-  const box = document.getElementById("hr-readiness-box");
-  const textEl = document.getElementById("hr-readiness-text");
-  const fillEl = document.getElementById("hr-bar-fill");
-  if (!box || !textEl || !fillEl) return;
+  const btn = document.getElementById("btn-ble-hr");
+  if (!btn) return;
 
-  const targetHr = parseInt(document.getElementById("athlete-target-hr").value) || 120;
-
-  if (!liveBpm || liveBpm <= 0) {
-    box.className = "hr-readiness-box waiting";
-    textEl.textContent = "❤️ Connetti fascia cardio per stato recupero";
-    fillEl.style.width = "0%";
+  if (!hrDevice || !liveBpm || liveBpm <= 0) {
+    btn.classList.remove("connected", "recovering");
+    btn.classList.add("disconnected");
     return;
   }
 
+  const targetHr = getActiveTargetHr();
+  btn.classList.remove("disconnected");
   if (liveBpm <= targetHr) {
-    box.className = "hr-readiness-box ready";
-    textEl.textContent = `✅ PRONTO A PARTIRE: ${liveBpm} / ${targetHr} BPM`;
-    fillEl.style.width = "100%";
+    btn.classList.remove("recovering");
+    btn.classList.add("connected");
   } else {
-    box.className = "hr-readiness-box recovering";
-    const diff = liveBpm - targetHr;
-    textEl.textContent = `⏳ RECUPERO IN CORSO: ${liveBpm} / ${targetHr} BPM (-${diff} al via)`;
-    const pct = Math.max(10, Math.min(95, Math.round((targetHr / liveBpm) * 100)));
-    fillEl.style.width = pct + "%";
+    btn.classList.remove("connected");
+    btn.classList.add("recovering");
   }
 }
 
@@ -500,7 +516,8 @@ function handleEspNotification(event) {
       const rawAlt = parseFloat(msg.split(":")[1]);
       const harnessH = getActiveHarnessHeight();
       currentAltitude = parseFloat((rawAlt + harnessH).toFixed(2));
-      document.getElementById("live-altitude").textContent = currentAltitude.toFixed(2) + " m";
+      const bmpTxt = document.getElementById("bmp-badge-text");
+      if (bmpTxt && altimeterEnabled) bmpTxt.textContent = currentAltitude.toFixed(2) + "m";
     } else if (msg.startsWith("ALT_DATA:")) {
       if (typeof ingestAltimeterBatch === "function") ingestAltimeterBatch(msg.substring(9));
     } else if (msg === "ALT_END") {
@@ -539,9 +556,7 @@ document.getElementById("btn-ble-hr").addEventListener("click", async () => {
       updateHrReadinessBar();
     });
 
-    const btn = document.getElementById("btn-ble-hr");
-    btn.classList.remove("disconnected");
-    btn.classList.add("connected");
+    updateHrReadinessBar();
   } catch (err) {
     alert("Connessione Fascia Cardio non riuscita: " + err.message);
   }
@@ -1610,18 +1625,14 @@ async function loadAthletes() {
 
 document.getElementById("select-athlete").addEventListener("change", (e) => {
   currentAthlete = athletesList.find(a => a.id === e.target.value) || null;
-  document.getElementById("athlete-pb").textContent = currentAthlete && currentAthlete.pb
-    ? currentAthlete.pb.toFixed(3) + " s" : "--.--- s";
-  
-  const savedTarget = (currentAthlete && currentAthlete.targetHr) ? currentAthlete.targetHr : 120;
-  document.getElementById("athlete-target-hr").value = savedTarget;
-
-  const savedHarness = (currentAthlete && typeof currentAthlete.harnessHeight === "number")
-    ? currentAthlete.harnessHeight : 1.05;
-  const harnessInput = document.getElementById("athlete-harness-height");
-  if (harnessInput) harnessInput.value = savedHarness.toFixed(2);
-
   updateHrReadinessBar();
+
+  if (altimeterEnabled) {
+    const hInit = getActiveHarnessHeight();
+    currentAltitude = hInit;
+    const bmpTxt = document.getElementById("bmp-badge-text");
+    if (bmpTxt) bmpTxt.textContent = hInit.toFixed(2) + "m";
+  }
 
   if (typeof syncAthleteSectorLines === "function") {
     syncAthleteSectorLines();
@@ -1629,6 +1640,7 @@ document.getElementById("select-athlete").addEventListener("change", (e) => {
 
   loadAthleteHistory();
 });
+
 
 const harnessInputEl = document.getElementById("athlete-harness-height");
 if (harnessInputEl) {
@@ -2866,8 +2878,10 @@ function populateTelemetryRunSelectors(forceLive = false) {
   const teleRuns = currentRunsHistory.filter(r => r.telemetry && r.telemetry.length >= 2);
 
   const opts = teleRuns.map((r, idx) => {
-    const d = new Date(r.timestamp).toLocaleDateString();
-    return `<option value="${idx}">${r.totalTime.toFixed(3)}s (${d})</option>`;
+    const dt = new Date(r.timestamp);
+    const dayStr = dt.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" });
+    const timeStr = dt.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    return `<option value="${idx}">${r.totalTime.toFixed(3)}s (${dayStr} • ${timeStr})</option>`;
   }).join("");
 
   const hasLive = telemetrySamples && telemetrySamples.length >= 2;
@@ -2885,6 +2899,7 @@ function populateTelemetryRunSelectors(forceLive = false) {
 
   if (prevB && Array.from(selB.options).some(o => o.value === prevB)) selB.value = prevB;
 }
+
 
 const selTelA = document.getElementById("select-telemetry-run-a");
 const selTelB = document.getElementById("select-telemetry-run-b");
