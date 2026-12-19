@@ -124,7 +124,7 @@ let vsNodeBlue = null, vsNodeYellow = null;
 // === FINE SEZIONE 3: STATO GLOBALE APPLICAZIONE ===
 
 
-// === INIZIO SEZIONE 4: AUDIO SYNTH E ANNUNCIO VOCALE ===
+// === INIZIO SEZIONE 4: AUDIO SYNTH, VOCE & START ACUSTICO (FFT) ===
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function playBeep(freq = 880, duration = 0.15, type = "sine") {
   if (audioCtx.state === "suspended") audioCtx.resume();
@@ -184,7 +184,224 @@ if (voiceToggleEl) {
     }
   });
 }
-// === FINE SEZIONE 4: AUDIO SYNTH E ANNUNCIO VOCALE ===
+
+// Configurazione Start Acustico (Microfono Palestra)
+let acousticStartEnabled = localStorage.getItem("mst_acoustic_enabled") === "1";
+let acousticProfile = JSON.parse(localStorage.getItem("mst_acoustic_profile") || "null") || {
+  f1: 440, f2: 440, f3: 880,
+  dt12: 1.00, dt23: 1.00,
+  calibrated: false
+};
+
+let micStream = null;
+let micAnalyser = null;
+let micRafId = null;
+let isListeningAcousticStart = false;
+let isLearningAcoustic = false;
+
+function updateAcousticUI() {
+  const tog = document.getElementById("toggle-acoustic-start");
+  const st = document.getElementById("acoustic-calib-status");
+  if (tog) tog.checked = acousticStartEnabled;
+  if (st) {
+    const tag = acousticProfile.calibrated ? "✅ Calibrato:" : "Default:";
+    st.textContent = `${tag} ${Math.round(acousticProfile.f1)}→${Math.round(acousticProfile.f2)}→${Math.round(acousticProfile.f3)}Hz (${acousticProfile.dt12.toFixed(2)}s)`;
+  }
+}
+
+const togAcousticEl = document.getElementById("toggle-acoustic-start");
+if (togAcousticEl) {
+  togAcousticEl.addEventListener("change", (e) => {
+    acousticStartEnabled = e.target.checked;
+    localStorage.setItem("mst_acoustic_enabled", acousticStartEnabled ? "1" : "0");
+  });
+}
+async function ensureMicAnalyser() {
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+  if (micAnalyser && micStream && micStream.active) return micAnalyser;
+
+  micStream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false
+    },
+    video: false
+  });
+  const src = audioCtx.createMediaStreamSource(micStream);
+  micAnalyser = audioCtx.createAnalyser();
+  micAnalyser.fftSize = 2048;
+  micAnalyser.smoothingTimeConstant = 0.25;
+  src.connect(micAnalyser);
+  return micAnalyser;
+}
+
+function stopAcousticMic() {
+  isListeningAcousticStart = false;
+  isLearningAcoustic = false;
+  if (micRafId) {
+    cancelAnimationFrame(micRafId);
+    micRafId = null;
+  }
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+  }
+  micAnalyser = null;
+}
+
+function readDominantTonePeak(analyser) {
+  const bufLen = analyser.frequencyBinCount;
+  const freqData = new Uint8Array(bufLen);
+  analyser.getByteFrequencyData(freqData);
+
+  const binHz = audioCtx.sampleRate / analyser.fftSize;
+  const minBin = Math.max(1, Math.floor(250 / binHz));
+  const maxBin = Math.min(bufLen - 2, Math.ceil(3500 / binHz));
+
+  let peakVal = 0;
+  let peakBin = 0;
+  let energySum = 0;
+
+  for (let i = minBin; i <= maxBin; i++) {
+    const v = freqData[i];
+    energySum += v;
+    if (v > peakVal) {
+      peakVal = v;
+      peakBin = i;
+    }
+  }
+
+  const avgNoise = energySum / (maxBin - minBin + 1);
+  // Rapporto segnale/rumore: isola solo toni puri elettronici ed esclude voci/applausi
+  const snr = peakVal - avgNoise;
+  return { freq: peakBin * binHz, level: peakVal, snr };
+}
+
+const btnLearnAcoustic = document.getElementById("btn-learn-acoustic");
+if (btnLearnAcoustic) {
+  btnLearnAcoustic.addEventListener("click", async () => {
+    if (isLearningAcoustic) {
+      stopAcousticMic();
+      btnLearnAcoustic.textContent = "🎯 Impara Suono";
+      return;
+    }
+
+    try {
+      const analyser = await ensureMicAnalyser();
+      isLearningAcoustic = true;
+      btnLearnAcoustic.textContent = "⏹️ Ascolto (0/3)...";
+      const stEl = document.getElementById("acoustic-calib-status");
+      if (stEl) stEl.textContent = "🎙️ Fai partire il timer della palestra ora...";
+
+      const detected = [];
+      let lastTriggerMs = 0;
+      const startLearnMs = performance.now();
+
+      const learnLoop = () => {
+        if (!isLearningAcoustic) return;
+        const now = performance.now();
+        if (now - startLearnMs > 12000) {
+          stopAcousticMic();
+          btnLearnAcoustic.textContent = "🎯 Impara Suono";
+          updateAcousticUI();
+          return alert("⏱️ Tempo scaduto: non sono stati rilevati 3 beep consecutivi. Riprova avvicinando il telefono.");
+        }
+
+        const { freq, level, snr } = readDominantTonePeak(analyser);
+        if (level > 135 && snr > 55 && (now - lastTriggerMs) > 450) {
+          lastTriggerMs = now;
+          detected.push({ t: now / 1000, freq });
+          btnLearnAcoustic.textContent = `⏹️ Ascolto (${detected.length}/3)...`;
+
+          if (detected.length >= 3) {
+            const dt12 = detected[1].t - detected[0].t;
+            const dt23 = detected[2].t - detected[1].t;
+            if (dt12 >= 0.4 && dt12 <= 2.5 && dt23 >= 0.4 && dt23 <= 2.5) {
+              acousticProfile = {
+                f1: detected[0].freq,
+                f2: detected[1].freq,
+                f3: detected[2].freq,
+                dt12: parseFloat(dt12.toFixed(2)),
+                dt23: parseFloat(dt23.toFixed(2)),
+                calibrated: true
+              };
+              localStorage.setItem("mst_acoustic_profile", JSON.stringify(acousticProfile));
+              acousticStartEnabled = true;
+              localStorage.setItem("mst_acoustic_enabled", "1");
+              stopAcousticMic();
+              btnLearnAcoustic.textContent = "🎯 Impara Suono";
+              updateAcousticUI();
+              playBeep(880, 0.2);
+              alert(`✅ Sequenza Palestra Memorizzata!\n• Beep 1: ${Math.round(acousticProfile.f1)} Hz\n• Beep 2: ${Math.round(acousticProfile.f2)} Hz (+${acousticProfile.dt12}s)\n• Beep 3 (VIA): ${Math.round(acousticProfile.f3)} Hz (+${acousticProfile.dt23}s)`);
+              return;
+            } else {
+              detected.shift();
+            }
+          }
+        }
+        micRafId = requestAnimationFrame(learnLoop);
+      };
+      micRafId = requestAnimationFrame(learnLoop);
+    } catch (err) {
+      stopAcousticMic();
+      alert("Impossibile accedere al microfono: " + err.message);
+    }
+  });
+}
+
+async function startAcousticStartListener() {
+  const analyser = await ensureMicAnalyser();
+  isListeningAcousticStart = true;
+
+  document.getElementById("btn-start").classList.add("hidden");
+  document.getElementById("running-controls").classList.remove("hidden");
+  document.getElementById("main-clock").textContent = "00.000";
+  document.getElementById("pb-diff").innerHTML = `<span style="color:#38bdf8">🎙️ In ascolto beep palestra (0/3)...</span>`;
+
+  let step = 0;
+  let lastBeepSec = 0;
+
+  const isFreqMatch = (f, target) => Math.abs(f - target) <= Math.max(95, target * 0.16);
+
+  const listenLoop = () => {
+    if (!isListeningAcousticStart) return;
+    const nowSec = performance.now() / 1000;
+    const { freq, level, snr } = readDominantTonePeak(analyser);
+
+    // Se passa troppo tempo dopo il Beep 1 o 2, azzera la sequenza
+    if (step === 1 && (nowSec - lastBeepSec) > (acousticProfile.dt12 + 0.45)) {
+      step = 0;
+      document.getElementById("pb-diff").innerHTML = `<span style="color:#38bdf8">🎙️ In ascolto beep palestra (0/3)...</span>`;
+    } else if (step === 2 && (nowSec - lastBeepSec) > (acousticProfile.dt23 + 0.45)) {
+      step = 0;
+      document.getElementById("pb-diff").innerHTML = `<span style="color:#38bdf8">🎙️ In ascolto beep palestra (0/3)...</span>`;
+    }
+
+    if (level > 130 && snr > 50 && (nowSec - lastBeepSec) > 0.35) {
+      if (step === 0 && isFreqMatch(freq, acousticProfile.f1)) {
+        step = 1;
+        lastBeepSec = nowSec;
+        document.getElementById("pb-diff").innerHTML = `<span style="color:#facc15">🟡 Beep 1 rilevato (Pronti)...</span>`;
+      } else if (step === 1 && isFreqMatch(freq, acousticProfile.f2) && Math.abs((nowSec - lastBeepSec) - acousticProfile.dt12) <= 0.30) {
+        step = 2;
+        lastBeepSec = nowSec;
+        document.getElementById("pb-diff").innerHTML = `<span style="color:#fb923c">🟠 Beep 2 rilevato (Attenti)...</span>`;
+      } else if (step === 2 && isFreqMatch(freq, acousticProfile.f3) && Math.abs((nowSec - lastBeepSec) - acousticProfile.dt23) <= 0.30) {
+        // 3° BEEP RILEVATO -> AVVIO IMMEDIATO SALITA!
+        stopAcousticMic();
+        triggerInstantRunStartFromAcoustic();
+        return;
+      }
+    }
+
+    micRafId = requestAnimationFrame(listenLoop);
+  };
+  micRafId = requestAnimationFrame(listenLoop);
+}
+
+updateAcousticUI();
+// === FINE SEZIONE 4: AUDIO SYNTH, VOCE & START ACUSTICO (FFT) ===
 
 
 
@@ -768,6 +985,15 @@ document.getElementById("btn-start").addEventListener("click", async () => {
     return;
   }
 
+  if (acousticStartEnabled) {
+    try {
+      await startAcousticStartListener();
+    } catch (err) {
+      alert("Impossibile avviare il microfono per Start Acustico: " + err.message);
+    }
+    return;
+  }
+
   if (usePlates) {
     const startType = document.getElementById("plate-start-type").value;
 
@@ -864,6 +1090,23 @@ async function runOfficialIfscStartSequence(withPlates) {
   });
   timerInterval = setInterval(updateStandardClock, 16);
 }
+
+function triggerInstantRunStartFromAcoustic() {
+  isRunning = true;
+  startTime = performance.now();
+  initHeartRateTraceAtStart();
+  document.getElementById("pb-diff").innerHTML = `<span class="pb-better">🎙️ VIA rilevato! Salita in corso...</span>`;
+
+  if (altimeterEnabled) sendEspCommand("ALT_ZERO");
+  if (typeof startAutoVideoRecording === "function") startAutoVideoRecording();
+
+  activeNodes.forEach(id => {
+    sendEspCommand(`LED:${id}:G`);
+    setNodeVisual(id, "lit-green");
+  });
+  timerInterval = setInterval(updateStandardClock, 16);
+}
+
 
 function handleFalseStartFromPlate(reactSec) {
   officialBeepAbort = true;
@@ -976,6 +1219,7 @@ function handlePlateTopHit(exactTotalSec) {
 }
 
 document.getElementById("btn-stop").addEventListener("click", () => {
+  if (typeof stopAcousticMic === "function") stopAcousticMic();
   const wasRunning = isRunning;
   officialBeepAbort = true;
   expectedGoTimeMs = 0;
@@ -1001,7 +1245,7 @@ document.getElementById("btn-stop").addEventListener("click", () => {
     return;
   }
 
-  if (wasRunning && currentMode === "speed" && !platesEnabled) {
+  if (wasRunning && currentMode === "speed" && (!platesEnabled || acousticStartEnabled)) {
     isRunning = false;
     clearInterval(timerInterval);
     const manualTime = (performance.now() - startTime) / 1000;
