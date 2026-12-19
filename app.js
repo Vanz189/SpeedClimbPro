@@ -1592,7 +1592,6 @@ window.deleteAthlete = async (id) => {
   athletesList = athletesList.filter(a => a.id !== id);
   if (currentAthlete && currentAthlete.id === id) {
     currentAthlete = null;
-    document.getElementById("athlete-pb").textContent = "--.--- s";
   }
 
   await loadAthletes();
@@ -1608,12 +1607,18 @@ let championshipCache = new Array();
 
 async function loadAthletes() {
   if (!isDemoMode && db) {
-    const snap = await db.collection("athletes").orderBy("name").get();
-    athletesList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    try {
+      const snap = await db.collection("athletes").orderBy("name").get();
+      athletesList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    } catch (err) {
+      console.error("Errore scaricamento atleti Firebase:", err);
+    }
   }
   const sel = document.getElementById("select-athlete");
-  sel.innerHTML = `<option value="">-- Seleziona Atleta --</option>` +
-    athletesList.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+  if (sel) {
+    sel.innerHTML = `<option value="">-- Seleziona Atleta --</option>` +
+      athletesList.map(a => `<option value="${a.id}">${a.name}</option>`).join("");
+  }
 
   if (typeof renderChallengeAthletesSelector === "function") {
     renderChallengeAthletesSelector();
@@ -1639,34 +1644,6 @@ document.getElementById("select-athlete").addEventListener("change", (e) => {
   }
 
   loadAthleteHistory();
-});
-
-
-const harnessInputEl = document.getElementById("athlete-harness-height");
-if (harnessInputEl) {
-  harnessInputEl.addEventListener("change", async (e) => {
-    const newH = parseFloat(e.target.value);
-    if (isNaN(newH) || newH < 0) return;
-    if (currentAthlete) {
-      currentAthlete.harnessHeight = parseFloat(newH.toFixed(2));
-      if (!isDemoMode && db) {
-        await db.collection("athletes").doc(currentAthlete.id).update({ harnessHeight: currentAthlete.harnessHeight });
-      }
-      if (typeof renderManageAthletes === "function") renderManageAthletes();
-    }
-  });
-}
-
-document.getElementById("athlete-target-hr").addEventListener("change", async (e) => {
-  const newTarget = parseInt(e.target.value) || 120;
-  updateHrReadinessBar();
-  if (currentAthlete) {
-    currentAthlete.targetHr = newTarget;
-    if (!isDemoMode && db) {
-      await db.collection("athletes").doc(currentAthlete.id).update({ targetHr: newTarget });
-    }
-    if (typeof renderManageAthletes === "function") renderManageAthletes();
-  }
 });
 
 document.getElementById("btn-new-athlete").addEventListener("click", () => {
@@ -1708,9 +1685,6 @@ document.getElementById("btn-confirm-athlete").addEventListener("click", async (
   await loadAthletes();
   document.getElementById("select-athlete").value = newAth.id;
   currentAthlete = newAth;
-  document.getElementById("athlete-pb").textContent = pb ? pb.toFixed(3) + " s" : "--.--- s";
-  document.getElementById("athlete-target-hr").value = targetHr;
-  if (harnessInputEl) harnessInputEl.value = harnessHeight.toFixed(2);
   updateHrReadinessBar();
   if (typeof syncAthleteSectorLines === "function") syncAthleteSectorLines();
 
@@ -1747,7 +1721,6 @@ document.getElementById("btn-save-run").addEventListener("click", async () => {
     if (currentMode === "speed" && outcome === "Valida" && (!currentAthlete.pb || totalTime < currentAthlete.pb)) {
       currentAthlete.pb = totalTime;
       await db.collection("athletes").doc(currentAthlete.id).update({ pb: totalTime });
-      document.getElementById("athlete-pb").textContent = totalTime.toFixed(3) + " s";
       if (typeof renderManageAthletes === "function") renderManageAthletes();
     }
   } else {
@@ -1759,6 +1732,7 @@ document.getElementById("btn-save-run").addEventListener("click", async () => {
   document.getElementById("run-notes").value = "";
   loadAthleteHistory();
 });
+
 
 async function loadChampionshipLeaderboard() {
   const tbody = document.getElementById("championship-body");
