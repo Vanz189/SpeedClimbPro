@@ -204,20 +204,23 @@
     <main id="tab-react" class="tab-content">
       <div class="card">
         <div class="card-header">
-          <h3>⚡ Giochi di Reattività RGB</h3>
+          <h3>⚡ Giochi di Reattività 4x4</h3>
         </div>
         <div class="form-row" style="margin-bottom:10px;">
-          <label style="font-size:0.85rem; font-weight:700;">Modalità Gioco:</label>
-                <select id="react-game-type" style="flex:2; margin-bottom:0;">
-            <option value="classic">⚡ Classica (Velocità Pura)</option>
+          <label style="font-size:0.85rem; font-weight:700;">Modalità:</label>
+          <select id="react-game-type" style="flex:2; margin-bottom:0;">
+            <option value="classic">⚡ Classica (Velocità Equa)</option>
             <option value="feint">🚦 Colore Giusto / Finta (Verde vs Rosso)</option>
-            <option value="shapes">🎯 Forme 4x4 (Cerchio Verde vs Croce)</option>
+            <option value="arrows">🏹 Mani & Direzioni (SX / DX / Due Mani)</option>
+            <option value="oddone">👁️ Trova l'Intruso (Cerchio vs Croci)</option>
+            <option value="flash">📸 Flash Visivo Progressivo (1→6 Pod)</option>
             <option value="numbers">🔢 Sequenza Numerica (1 → 2 → 3 → 4)</option>
             <option value="1vs1">⚔️ Sfida 1 vs 1 (Blu vs Giallo - 30s)</option>
             <option value="memory">🧠 Sequenza Memoria (Simon)</option>
           </select>
         </div>
-        <div class="form-row" id="react-target-row">
+
+        <div class="form-row" id="react-target-row" style="margin-bottom:10px;">
           <label style="font-size:0.85rem; font-weight:700;">Numero Tocchi:</label>
           <select id="react-target-hits" style="flex:2; margin-bottom:0;">
             <option value="10">10 Tocchi</option>
@@ -226,6 +229,14 @@
             <option value="30">30 Tocchi</option>
           </select>
         </div>
+
+        <!-- Tendina Spiegazione Gioco -->
+        <details style="background:var(--bg-dark); border:1px solid var(--border); border-radius:10px; padding:8px 10px;">
+          <summary style="font-size:0.82rem; font-weight:700; color:#38bdf8; cursor:pointer;">ℹ️ Come si gioca (Regole)</summary>
+          <p id="react-game-desc" style="font-size:0.8rem; color:var(--text-muted); margin-top:6px; line-height:1.4;">
+            Colpisci il pod verde il più velocemente possibile. Sequenza bilanciata: mai lo stesso pod due volte di fila e stesso numero di tocchi su ogni pod.
+          </p>
+        </details>
       </div>
 
       <!-- Display Cronometro Reattività -->
@@ -252,7 +263,10 @@
       <div class="nodes-grid hidden" id="react-nodes-status-grid"></div>
 
       <div class="action-buttons">
-        <button id="btn-start-react" class="btn btn-success btn-large">⚡ AVVIA REATTIVITÀ</button>
+        <div class="form-row">
+          <button id="btn-start-react" class="btn btn-success btn-large" style="flex:2;">⚡ AVVIA</button>
+          <button id="btn-repeat-react" class="btn btn-primary btn-large hidden" style="flex:1; font-size:0.95rem;" title="Ripeti esattamente la stessa sequenza per sfidare un compagno">🔁 Ripeti</button>
+        </div>
         <button id="btn-stop-react" class="btn btn-danger btn-large hidden">⏹️ STOP</button>
       </div>
 
@@ -265,7 +279,7 @@
             <thead>
               <tr>
                 <th>#</th>
-                <th>Sensore</th>
+                <th>Sensore / Azione</th>
                 <th>Tempo</th>
                 <th>Reazione</th>
                 <th>❤️ BPM</th>

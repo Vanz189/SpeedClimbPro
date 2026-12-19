@@ -1371,18 +1371,129 @@ function checkAltimeterHolds(alt) {
 
 
 
-// === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ RGB & MATRICE 4x4 ===
-let shapeRoundNodes = {};
+// === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ 4x4, SEQUENZE EQUE & FLASH VISIVO ===
+const REACT_GAME_DESCRIPTIONS = {
+  classic: "Colpisci il pod verde il più velocemente possibile. Sequenza bilanciata: mai lo stesso pod due volte di fila e stesso numero di tocchi per ogni pod.",
+  feint: "Colpisci solo quando il pod è VERDE. Se diventa ROSSO è una finta: non toccarlo e aspetta il prossimo (+1.0s di penalità se colpisci il rosso).",
+  arrows: "Coordinazione mani: Freccia SINISTRA Blu = colpisci con mano SX; Freccia DESTRA Gialla = mano DX; Freccia SU Verde = due mani insieme.",
+  oddone: "Visione periferica: si accendono tutti i pod con una Croce (X), tranne uno solo con il Cerchio (O). Individua e colpisci l'intruso!",
+  flash: "Lampo visivo progressivo (da 800ms fino a 120ms): osserva quali pod lampeggiano (da 1 fino a 6) e colpiscili al buio appena si spengono!",
+  numbers: "Velocità cognitiva: si accendono fino a 4 pod con i numeri 1, 2, 3, 4. Colpiscili in ordine crescente il più rapido possibile.",
+  "1vs1": "Sfida diretta 30 secondi: il Giocatore 1 colpisce i pod BLU, il Giocatore 2 i pod GIALLI. Vince chi totalizza più tocchi!",
+  memory: "Effetto Simon: osserva la sequenza di pod blu che si allunga di uno ad ogni livello e ripetila a memoria senza sbagliare."
+};
+
+function updateReactGameUI() {
+  const sel = document.getElementById("react-game-type");
+  if (!sel) return;
+  const val = sel.value;
+  const isVs = val === "1vs1";
+  const hideTarget = isVs || val === "memory" || val === "flash";
+
+  const vsBoard = document.getElementById("vs-scoreboard");
+  const stdDisp = document.getElementById("react-standard-display");
+  const tgtRow = document.getElementById("react-target-row");
+  const descEl = document.getElementById("react-game-desc");
+
+  if (vsBoard) vsBoard.classList.toggle("hidden", !isVs);
+  if (stdDisp) stdDisp.classList.toggle("hidden", isVs);
+  if (tgtRow) tgtRow.classList.toggle("hidden", hideTarget);
+  if (descEl) descEl.textContent = REACT_GAME_DESCRIPTIONS[val] || "";
+}
+
+const reactSelectEl = document.getElementById("react-game-type");
+if (reactSelectEl) {
+  reactSelectEl.addEventListener("change", updateReactGameUI);
+  updateReactGameUI();
+}
+
+// Generatore Sequenze Eque Anti-Fortuna + Ripeti Stessa Sequenza
+let fairNodeDeck = [];
+let fairDeckIndex = 0;
+let lastGeneratedFairDeck = [];
+let lastGeneratedGameType = "";
+let useRepeatSequence = false;
+
+function buildBalancedNodeSequence(nodes, totalSteps) {
+  if (!nodes || nodes.length === 0) return [];
+  if (nodes.length === 1) return new Array(totalSteps).fill(nodes[0]);
+
+  const seq = [];
+  let prev = null;
+  while (seq.length < totalSteps) {
+    let bag = [...nodes].sort(() => Math.random() - 0.5);
+    if (prev !== null && bag[0] === prev) {
+      const swapIdx = bag.findIndex(id => id !== prev);
+      if (swapIdx > 0) {
+        [bag[0], bag[swapIdx]] = [bag[swapIdx], bag[0]];
+      }
+    }
+    for (const id of bag) {
+      if (seq.length < totalSteps) {
+        seq.push(id);
+        prev = id;
+      }
+    }
+  }
+  return seq;
+}
+
+function getNextFairTargetNode() {
+  if (fairDeckIndex < fairNodeDeck.length) {
+    return fairNodeDeck[fairDeckIndex++];
+  }
+  const candidates = activeNodes.filter(id => id !== reactTargetNode);
+  const pool = candidates.length > 0 ? candidates : activeNodes;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+const btnRepeatReact = document.getElementById("btn-repeat-react");
+if (btnRepeatReact) {
+  btnRepeatReact.addEventListener("click", () => {
+    useRepeatSequence = true;
+    const startBtn = document.getElementById("btn-start-react");
+    if (startBtn) startBtn.click();
+  });
+}
+let arrowCurrentDir = null;
 let numberOrderNodes = [];
 let numberNextIndex = 0;
 
+// Stato gioco Flash Visivo Progressivo (1 -> 6 pod)
+let flashLevel = 1;
+let flashDurationMs = 800;
+let flashTargetsSet = new Set();
+let flashRemainingSet = new Set();
+let isFlashingNow = false;
+let flashTimerHandle = null;
+
 function startReactionGame() {
   const game = document.getElementById("react-game-type").value;
+  const targetHits = parseInt(document.getElementById("react-target-hits").value) || 15;
   sendEspCommand("ALL_OFF");
+  clearTimeout(flashTimerHandle);
 
-  if (game === "classic" || game === "feint" || game === "shapes") {
+  const repBtn = document.getElementById("btn-repeat-react");
+  if (repBtn) repBtn.classList.add("hidden");
+
+  if (useRepeatSequence && lastGeneratedGameType === game && lastGeneratedFairDeck.length > 0) {
+    fairNodeDeck = [...lastGeneratedFairDeck];
+  } else {
+    fairNodeDeck = buildBalancedNodeSequence(activeNodes, targetHits + 10);
+    lastGeneratedFairDeck = [...fairNodeDeck];
+    lastGeneratedGameType = game;
+  }
+  fairDeckIndex = 0;
+  useRepeatSequence = false;
+
+  if (game === "classic" || game === "feint" || game === "arrows" || game === "oddone") {
     timerInterval = setInterval(updateStandardClock, 16);
     nextReactionStep();
+  } else if (game === "flash") {
+    timerInterval = setInterval(updateStandardClock, 16);
+    flashLevel = 1;
+    flashDurationMs = 800;
+    nextFlashRound();
   } else if (game === "numbers") {
     timerInterval = setInterval(updateStandardClock, 16);
     nextNumberRound();
@@ -1411,55 +1522,91 @@ function startReactionGame() {
 
 function nextReactionStep() {
   const game = document.getElementById("react-game-type").value;
-  const targetHits = parseInt(document.getElementById("react-target-hits").value);
+  const targetHits = parseInt(document.getElementById("react-target-hits").value) || 15;
   if (splits.length >= targetHits) return stopSession(true, false);
 
   sendEspCommand("ALL_OFF");
   resetNodesVisual();
-  shapeRoundNodes = {};
 
-  const randNode = activeNodes[Math.floor(Math.random() * activeNodes.length)];
-  reactTargetNode = randNode;
+  const chosenNode = getNextFairTargetNode();
+  reactTargetNode = chosenNode;
   reactStepStartTime = performance.now();
 
   if (game === "classic") {
     reactTargetColor = "G";
-    sendEspCommand(`LED:${randNode}:G`);
-    setNodeVisual(randNode, "lit-green");
+    sendEspCommand(`LED:${chosenNode}:G`);
+    setNodeVisual(chosenNode, "lit-green");
   } else if (game === "feint") {
     const isGreen = Math.random() < 0.7;
     reactTargetColor = isGreen ? "G" : "R";
-    sendEspCommand(`LED:${randNode}:${reactTargetColor}`);
-    setNodeVisual(randNode, isGreen ? "lit-green" : "lit-red");
+    sendEspCommand(`LED:${chosenNode}:${reactTargetColor}`);
+    setNodeVisual(chosenNode, isGreen ? "lit-green" : "lit-red");
 
     if (!isGreen) {
       setTimeout(() => {
-        if (isRunning && reactTargetNode === randNode && reactTargetColor === "R") {
+        if (isRunning && reactTargetNode === chosenNode && reactTargetColor === "R") {
           nextReactionStep();
         }
       }, 1200);
     }
-  } else if (game === "shapes") {
-    // Accende 1 bersaglio valido (Cerchio Verde 'C') e fino a 2 esche (Croce 'X' o Cerchio Rosso)
+  } else if (game === "arrows") {
+    const dirs = [
+      { code: "L", color: "B", cls: "lit-blue", label: "⬅️ Mano SX" },
+      { code: "R", color: "Y", cls: "lit-yellow", label: "➡️ Mano DX" },
+      { code: "U", color: "G", cls: "lit-green", label: "⬆️ Due Mani" }
+    ];
+    const pick = dirs[Math.floor(Math.random() * dirs.length)];
+    arrowCurrentDir = pick;
+    reactTargetColor = pick.color;
+    sendEspCommand(`SHAPE:${chosenNode}:${pick.color}:${pick.code}`);
+    setNodeVisual(chosenNode, pick.cls);
+    document.getElementById("react-status-text").textContent = `${pick.label} su P${chosenNode}`;
+  } else if (game === "oddone") {
     reactTargetColor = "G";
-    shapeRoundNodes[randNode] = { valid: true, label: "⭕ Cerchio Verde" };
-    sendEspCommand(`SHAPE:${randNode}:G:C`);
-    setNodeVisual(randNode, "lit-green");
+    sendEspCommand(`SHAPE:${chosenNode}:G:C`);
+    setNodeVisual(chosenNode, "lit-green");
 
-    const decoys = activeNodes.filter(id => id !== randNode).sort(() => Math.random() - 0.5).slice(0, 2);
-    decoys.forEach((dId, idx) => {
-      const isRedCircle = (idx === 0 && Math.random() < 0.5);
-      const col = isRedCircle ? "R" : (Math.random() < 0.5 ? "G" : "Y");
-      const shp = isRedCircle ? "C" : "X";
-      shapeRoundNodes[dId] = { valid: false, label: isRedCircle ? "🔴 Cerchio Rosso" : "❌ Croce" };
-      sendEspCommand(`SHAPE:${dId}:${col}:${shp}`);
-      setNodeVisual(dId, isRedCircle ? "lit-red" : "lit-yellow");
+    activeNodes.filter(id => id !== chosenNode).forEach(otherId => {
+      sendEspCommand(`SHAPE:${otherId}:Y:X`);
+      setNodeVisual(otherId, "lit-yellow");
     });
+    document.getElementById("react-status-text").textContent = "Trova il Cerchio Verde (O)!";
   }
 }
 
+function nextFlashRound() {
+  sendEspCommand("ALL_OFF");
+  resetNodesVisual();
+  clearTimeout(flashTimerHandle);
+
+  // Numero pod accesi cresce col livello (da 1 fino al massimo dei pod attivi, max 6)
+  const desiredCount = Math.min(6, activeNodes.length, Math.floor((flashLevel + 1) / 2));
+  const shuffled = [...activeNodes].sort(() => Math.random() - 0.5).slice(0, desiredCount);
+
+  flashTargetsSet = new Set(shuffled);
+  flashRemainingSet = new Set(shuffled);
+  isFlashingNow = true;
+
+  document.getElementById("react-status-text").textContent = `Liv. ${flashLevel} • Flash ${flashDurationMs}ms (${desiredCount} pod)...`;
+
+  shuffled.forEach(id => {
+    sendEspCommand(`LED:${id}:G`);
+    setNodeVisual(id, "lit-green");
+  });
+
+  flashTimerHandle = setTimeout(() => {
+    if (!isRunning) return;
+    isFlashingNow = false;
+    resetNodesVisual();
+    // Spegne LED ma arma tutti i pod in modalita' 'M' (buio)
+    activeNodes.forEach(id => sendEspCommand(`LED:${id}:M`));
+    reactStepStartTime = performance.now();
+    document.getElementById("react-status-text").textContent = `Colpisci i ${desiredCount} pod illuminati!`;
+  }, flashDurationMs);
+}
+
 function nextNumberRound() {
-  const targetHits = parseInt(document.getElementById("react-target-hits").value);
+  const targetHits = parseInt(document.getElementById("react-target-hits").value) || 15;
   if (splits.length >= targetHits) return stopSession(true, false);
 
   sendEspCommand("ALL_OFF");
@@ -1479,8 +1626,10 @@ function nextNumberRound() {
   document.getElementById("react-status-text").textContent = `Colpisci in ordine: 1 → ${count}`;
 }
 function spawn1vs1Target(player) {
+  const prevNode = player === "blue" ? vsNodeBlue : vsNodeYellow;
   const available = activeNodes.filter(id => id !== vsNodeBlue && id !== vsNodeYellow);
-  const pool = available.length > 0 ? available : activeNodes;
+  const noRepeat = available.filter(id => id !== prevNode);
+  const pool = noRepeat.length > 0 ? noRepeat : (available.length > 0 ? available : activeNodes);
   const chosen = pool[Math.floor(Math.random() * pool.length)];
 
   if (player === "blue") {
@@ -1540,7 +1689,7 @@ function handleReactionHit(nodeId, nowSec) {
       playBeep(700, 0.08);
       splits.push({
         index: splits.length + 1,
-        label: `⚡ Pulsante P${nodeId}`,
+        label: `⚡ Pod P${nodeId}`,
         timeSec: nowSec,
         deltaSec: reactionTime,
         bpm: liveBpm
@@ -1549,16 +1698,28 @@ function handleReactionHit(nodeId, nowSec) {
     renderSplitsTable();
     nextReactionStep();
 
-  } else if (game === "shapes") {
-    const info = shapeRoundNodes[nodeId];
-    if (!info) return;
+  } else if (game === "arrows") {
+    if (nodeId !== reactTargetNode) return;
     const reactionTime = (performance.now() - reactStepStartTime) / 1000;
+    const dirLabel = arrowCurrentDir ? arrowCurrentDir.label : "Freccia";
+    playBeep(720, 0.08);
+    splits.push({
+      index: splits.length + 1,
+      label: `${dirLabel} P${nodeId}`,
+      timeSec: nowSec,
+      deltaSec: reactionTime,
+      bpm: liveBpm
+    });
+    renderSplitsTable();
+    nextReactionStep();
 
-    if (info.valid) {
-      playBeep(740, 0.08);
+  } else if (game === "oddone") {
+    const reactionTime = (performance.now() - reactStepStartTime) / 1000;
+    if (nodeId === reactTargetNode) {
+      playBeep(750, 0.08);
       splits.push({
         index: splits.length + 1,
-        label: `⭕ Cerchio P${nodeId}`,
+        label: `⭕ Intruso P${nodeId}`,
         timeSec: nowSec,
         deltaSec: reactionTime,
         bpm: liveBpm
@@ -1567,7 +1728,7 @@ function handleReactionHit(nodeId, nowSec) {
       playBeep(200, 0.3, "sawtooth");
       splits.push({
         index: splits.length + 1,
-        label: `❌ ${info.label} P${nodeId} (+1s)`,
+        label: `❌ Croce P${nodeId} (+1s)`,
         timeSec: nowSec,
         deltaSec: reactionTime + 1.0,
         bpm: liveBpm
@@ -1575,6 +1736,42 @@ function handleReactionHit(nodeId, nowSec) {
     }
     renderSplitsTable();
     nextReactionStep();
+
+  } else if (game === "flash") {
+    if (isFlashingNow) return;
+
+    if (flashRemainingSet.has(nodeId)) {
+      flashRemainingSet.delete(nodeId);
+      playBeep(700, 0.08);
+      setNodeVisual(nodeId, "lit-green");
+      setTimeout(() => {
+        if (isRunning && !isFlashingNow) {
+          setNodeVisual(nodeId, "");
+          sendEspCommand(`LED:${nodeId}:M`);
+        }
+      }, 220);
+
+      if (flashRemainingSet.size === 0) {
+        const roundTime = (performance.now() - reactStepStartTime) / 1000;
+        const count = flashTargetsSet.size;
+        splits.push({
+          index: flashLevel,
+          label: `📸 Liv.${flashLevel} (${flashDurationMs}ms • ${count} pod)`,
+          timeSec: nowSec,
+          deltaSec: roundTime,
+          bpm: liveBpm
+        });
+        renderSplitsTable();
+
+        flashLevel++;
+        flashDurationMs = Math.max(120, Math.round(flashDurationMs * 0.84));
+        setTimeout(() => nextFlashRound(), 450);
+      }
+    } else {
+      playBeep(180, 0.4, "sawtooth");
+      alert(`Errore! Hai raggiunto il Livello ${flashLevel} (Flash ${flashDurationMs}ms)`);
+      stopSession(true, false);
+    }
 
   } else if (game === "numbers") {
     const expectedId = numberOrderNodes[numberNextIndex];
@@ -1664,12 +1861,14 @@ function handleReactionHit(nodeId, nowSec) {
 function stopSession(completed, isSlipPenalty = false) {
   isRunning = false;
   clearInterval(timerInterval);
+  clearTimeout(flashTimerHandle);
   sendEspCommand("ALL_OFF");
   document.getElementById("btn-start").classList.remove("hidden");
   document.getElementById("running-controls").classList.add("hidden");
 
   const btnStartReact = document.getElementById("btn-start-react");
   const btnStopReact = document.getElementById("btn-stop-react");
+  const btnRepeat = document.getElementById("btn-repeat-react");
   if (btnStartReact) btnStartReact.classList.remove("hidden");
   if (btnStopReact) btnStopReact.classList.add("hidden");
 
@@ -1677,6 +1876,7 @@ function stopSession(completed, isSlipPenalty = false) {
     const reactStatus = document.getElementById("react-status-text");
     if (reactStatus) reactStatus.textContent = completed ? "✅ Serie completata!" : "Test interrotto";
     if (completed) playBeep(980, 0.35);
+    if (btnRepeat && lastGeneratedFairDeck.length > 0) btnRepeat.classList.remove("hidden");
     return;
   }
 
@@ -1721,7 +1921,6 @@ function stopSession(completed, isSlipPenalty = false) {
     if (liveBpm > 0) startHeartRateRecovery(liveBpm);
   }
 }
-
 function startHeartRateRecovery(peakBpm) {
   let sec = 60;
   const badge = document.getElementById("hrr-badge");
@@ -1733,7 +1932,7 @@ function startHeartRateRecovery(peakBpm) {
     if (sec <= 0) clearInterval(hrrInterval);
   }, 1000);
 }
-// === FINE SEZIONE 8: GIOCHI REATTIVITÀ RGB & MATRICE 4x4 ===
+// === FINE SEZIONE 8: GIOCHI REATTIVITÀ 4x4, SEQUENZE EQUE & FLASH VISIVO ===
 
 
 
