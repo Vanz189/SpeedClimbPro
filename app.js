@@ -802,18 +802,36 @@ function handleEspNotification(event) {
       const harnessH = getActiveHarnessHeight();
       currentAltitude = parseFloat((rawAlt + harnessH).toFixed(2));
       const bmpTxt = document.getElementById("bmp-badge-text");
-      if (bmpTxt && altimeterEnabled) bmpTxt.textContent = currentAltitude.toFixed(2) + "m";
+      if (bmpTxt && altimeterEnabled) {
+        const batSuffix = nodeBatteries[8] !== undefined ? ` 🔋${nodeBatteries[8]}%` : "";
+        bmpTxt.textContent = `${currentAltitude.toFixed(2)}m${batSuffix}`;
+      }
     } else if (msg.startsWith("ALT_DATA:")) {
       if (typeof ingestAltimeterBatch === "function") ingestAltimeterBatch(msg.substring(9));
     } else if (msg === "ALT_END") {
       if (typeof finalizeAltimeterBatch === "function") finalizeAltimeterBatch();
     } else if (msg.startsWith("BAT:")) {
       const parts = msg.split(":");
-      nodeBatteries[parseInt(parts[1])] = parseInt(parts[2]);
-      renderNodesGrid();
+      const id = parseInt(parts[1]);
+      const pct = parseInt(parts[2]);
+      nodeBatteries[id] = pct;
+      if (id === 8) {
+        const bmpTxt = document.getElementById("bmp-badge-text");
+        if (bmpTxt && altimeterEnabled) {
+          bmpTxt.textContent = `${currentAltitude.toFixed(2)}m 🔋${pct}%`;
+        }
+      } else {
+        renderNodesGrid();
+      }
+    } else if (msg.startsWith("TEST_RES:")) {
+      if (typeof handleIncomingTestResult === "function") {
+        handleIncomingTestResult(msg);
+      }
     }
   }
 }
+
+
 
 document.getElementById("btn-ble-hr").addEventListener("click", async () => {
   enableScreenWakeLock();
@@ -4329,3 +4347,205 @@ document.querySelectorAll(".speed-rate-btn").forEach(btn => {
   });
 });
 // === FINE SEZIONE 13: STUDIO VIDEO & CONFRONTO AFFIANCATO (COACH'S EYE) ===
+
+// === INIZIO SEZIONE 14: TEST ATLETICI A SECCO (IMBRAGO IMU) ===
+const ATHLETIC_TEST_DESCS = {
+  "10": "Indossa l'imbrago con il Nodo 8 acceso. Premi Avvia, resta fermo 1 secondo in piedi ed esegui un salto verticale esplosivo verso l'alto (CMJ).",
+  "11": "Esegui 5 balzi verticali consecutivi sul posto riducendo al minimo il tempo di contatto a terra per massimizzare l'indice di reattività RSI.",
+  "12": "Appeso alla sbarra o al Campus Board, esegui una serie di trazioni esplosive massimali, poi premi STOP al termine della serie per vedere velocità e calo fatica.",
+  "13": "Posizionati in partenza con l'imbrago. Al segnale acustico esegui lo stacco esplosivo per misurare l'accelerazione del bacino nei primi 0.6 secondi."
+};
+
+let currentPendingTestResult = null;
+let currentAthleticTestsHistory = [];
+
+const selTestTypeEl = document.getElementById("athletic-test-type");
+if (selTestTypeEl) {
+  selTestTypeEl.addEventListener("change", () => {
+    const descEl = document.getElementById("athletic-test-desc");
+    if (descEl) descEl.textContent = ATHLETIC_TEST_DESCS[selTestTypeEl.value] || "";
+    resetTestDisplayUI();
+    renderAthleticTestsHistory();
+  });
+}
+
+function resetTestDisplayUI() {
+  const code = selTestTypeEl ? selTestTypeEl.value : "10";
+  const mainEl = document.getElementById("test-main-value");
+  const subEl = document.getElementById("test-sub-metrics");
+  const saveBtn = document.getElementById("btn-save-test");
+  if (saveBtn) saveBtn.classList.add("hidden");
+  currentPendingTestResult = null;
+
+  if (mainEl) mainEl.textContent = (code === "10" || code === "11") ? "--.- cm" : (code === "12" ? "--.-- m/s" : "--.-- G");
+  if (subEl) subEl.innerHTML = `<span>--</span><span>--</span>`;
+}
+
+const btnStartTestEl = document.getElementById("btn-start-test");
+const btnStopTestEl = document.getElementById("btn-stop-test");
+
+if (btnStartTestEl) {
+  btnStartTestEl.addEventListener("click", async () => {
+    if (!espRxChar) return alert("Connetti prima l'ESP32 Master in alto!");
+    const code = selTestTypeEl ? selTestTypeEl.value : "10";
+    resetTestDisplayUI();
+
+    btnStartTestEl.classList.add("hidden");
+    if (btnStopTestEl) btnStopTestEl.classList.remove("hidden");
+
+    document.getElementById("test-status-text").innerHTML = `<span style="color:#facc15">⏳ Calibrazione 1s... Resta fermo!</span>`;
+    playBeep(520, 0.15);
+    await new Promise(r => setTimeout(r, 900));
+
+    playBeep(880, 0.25);
+    document.getElementById("test-status-text").innerHTML = `<span style="color:#22c55e">🔥 ESEGUI IL TEST ORA!</span>`;
+    await sendEspCommand(`TEST:${code}`);
+  });
+}
+
+if (btnStopTestEl) {
+  btnStopTestEl.addEventListener("click", async () => {
+    await sendEspCommand("TEST_STOP");
+    btnStopTestEl.classList.add("hidden");
+    if (btnStartTestEl) btnStartTestEl.classList.remove("hidden");
+    document.getElementById("test-status-text").textContent = "Test fermato";
+  });
+}
+
+function handleIncomingTestResult(msg) {
+  // Formato: TEST_RES:<testType>:<v1>:<v2>:<v3>
+  const parts = msg.split(":");
+  const tType = parseInt(parts[1]);
+  const v1 = parseFloat(parts[2]);
+  const v2 = parseFloat(parts[3]);
+  const v3 = parseFloat(parts[4]);
+
+  if (btnStopTestEl) btnStopTestEl.classList.add("hidden");
+  if (btnStartTestEl) btnStartTestEl.classList.remove("hidden");
+  playBeep(980, 0.3);
+
+  const mainEl = document.getElementById("test-main-value");
+  const subEl = document.getElementById("test-sub-metrics");
+  const statusEl = document.getElementById("test-status-text");
+  const saveBtn = document.getElementById("btn-save-test");
+
+  let labelName = "Salto CMJ";
+  let unit = "cm";
+  if (tType === 1) {
+    labelName = "Salto CMJ"; unit = "cm";
+    if (mainEl) mainEl.textContent = `${v1.toFixed(1)} cm`;
+    if (subEl) subEl.innerHTML = `<span>🚀 Decollo: <strong>${v2.toFixed(2)} m/s</strong></span><span>⚡ Spinta: <strong>${v3.toFixed(2)} G</strong></span>`;
+  } else if (tType === 2) {
+    labelName = "Balzi Pliometrici"; unit = "cm";
+    if (mainEl) mainEl.textContent = `${v1.toFixed(1)} cm`;
+    if (subEl) subEl.innerHTML = `<span>⏱️ Contatto: <strong>${Math.round(v2)} ms</strong></span><span>📈 RSI: <strong>${v3.toFixed(2)}</strong></span>`;
+  } else if (tType === 3) {
+    labelName = "Trazioni Esplosive"; unit = "m/s";
+    if (mainEl) mainEl.textContent = `${v1.toFixed(2)} m/s`;
+    if (subEl) subEl.innerHTML = `<span>📉 Calo Fatica: <strong>${v2.toFixed(1)}%</strong></span><span>📏 Corsa: <strong>${Math.round(v3)} cm</strong></span>`;
+  } else if (tType === 4) {
+    labelName = "Esplosività Start"; unit = "G";
+    if (mainEl) mainEl.textContent = `${v1.toFixed(2)} G`;
+    if (subEl) subEl.innerHTML = `<span>⚡ Vel. 0.6s: <strong>${v2.toFixed(2)} m/s</strong></span><span>⏱️ Finestra: <strong>650 ms</strong></span>`;
+  }
+
+  if (statusEl) statusEl.innerHTML = `<span class="pb-better">✅ ${labelName} rilevato!</span>`;
+  if (saveBtn) saveBtn.classList.remove("hidden");
+
+  currentPendingTestResult = {
+    testCode: String(tType + 9),
+    testName: labelName,
+    mainValue: v1,
+    unit,
+    v2,
+    v3,
+    timestamp: new Date().toISOString()
+  };
+}
+
+const btnSaveTestEl = document.getElementById("btn-save-test");
+if (btnSaveTestEl) {
+  btnSaveTestEl.addEventListener("click", async () => {
+    if (!currentAthlete) return alert("Seleziona prima un atleta in alto!");
+    if (!currentPendingTestResult) return;
+
+    const record = {
+      athleteId: currentAthlete.id,
+      athleteName: currentAthlete.name,
+      ...currentPendingTestResult
+    };
+
+    if (!isDemoMode && db) {
+      await db.collection("athletic_tests").add(record);
+    }
+    currentAthleticTestsHistory.unshift(record);
+    btnSaveTestEl.classList.add("hidden");
+    alert("✅ Risultato test salvato nello storico dell'atleta!");
+    renderAthleticTestsHistory();
+  });
+}
+
+async function loadAthleticTestsHistory() {
+  if (!currentAthlete) {
+    currentAthleticTestsHistory = [];
+    renderAthleticTestsHistory();
+    return;
+  }
+  if (!isDemoMode && db) {
+    try {
+      const snap = await db.collection("athletic_tests")
+        .where("athleteId", "==", currentAthlete.id)
+        .limit(40)
+        .get();
+      currentAthleticTestsHistory = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+    } catch (e) {
+      console.error("Errore lettura test atletici:", e);
+    }
+  }
+  renderAthleticTestsHistory();
+}
+
+function renderAthleticTestsHistory() {
+  const listEl = document.getElementById("athletic-tests-history");
+  const pbEl = document.getElementById("test-pb-display");
+  if (!listEl) return;
+
+  const activeCode = selTestTypeEl ? selTestTypeEl.value : "10";
+  const filtered = currentAthleticTestsHistory.filter(t => t.testCode === activeCode);
+
+  if (filtered.length === 0) {
+    if (pbEl) pbEl.textContent = "--";
+    listEl.innerHTML = `<p class="empty-msg">Nessun risultato salvato per questo test.</p>`;
+    return;
+  }
+
+  const bestVal = Math.max(...filtered.map(t => t.mainValue));
+  if (pbEl) pbEl.textContent = `${bestVal.toFixed(activeCode === "10" || activeCode === "11" ? 1 : 2)} ${filtered[0].unit}`;
+
+  listEl.innerHTML = filtered.map(t => {
+    const dt = new Date(t.timestamp);
+    const dateStr = dt.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }) + " " +
+                    dt.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+    return `
+      <div class="history-item">
+        <div>
+          <strong>${t.mainValue.toFixed(activeCode === "10" || activeCode === "11" ? 1 : 2)} ${t.unit}</strong> (${t.testName})<br/>
+          <small style="color:var(--text-muted)">${dateStr}</small>
+        </div>
+        <span style="font-size:0.78rem; color:var(--text-muted);">${t.v2.toFixed(2)} / ${t.v3.toFixed(2)}</span>
+      </div>
+    `;
+  }).join("");
+}
+
+// Aggancia il caricamento dei test atletici quando si cambia atleta o scheda
+const origSelectAthEl = document.getElementById("select-athlete");
+if (origSelectAthEl) {
+  origSelectAthEl.addEventListener("change", () => {
+    resetTestDisplayUI();
+    loadAthleticTestsHistory();
+  });
+}
+// === FINE SEZIONE 14: TEST ATLETICI A SECCO (IMBRAGO IMU) ===

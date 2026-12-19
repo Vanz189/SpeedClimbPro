@@ -706,16 +706,73 @@
     </main>
     <!-- === FINE SEZIONE 6B: VISTA ANALISI VIDEO (COACH'S EYE) === -->
 
-    <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 6 SCHEDE === -->
+
+    <!-- === INIZIO SEZIONE 6C: VISTA TEST ATLETICI (IMBRAGO IMU) === -->
+    <main id="tab-tests" class="tab-content">
+      <div class="card">
+        <div class="card-header">
+          <h3>🏋️ Test Atletici (Sensore Imbrago)</h3>
+        </div>
+        <div class="form-row" style="margin-bottom:10px;">
+          <label style="font-size:0.85rem; font-weight:700;">Tipo Test:</label>
+          <select id="athletic-test-type" style="flex:2; margin-bottom:0;">
+            <option value="10">🦘 Salto Verticale CMJ (Elevazione)</option>
+            <option value="11">⚡ Balzi Pliometrici (5 Balzi • RSI)</option>
+            <option value="12">💪 Trazioni Esplosive / Campus</option>
+            <option value="13">🚀 Esplosività Start (Primi 0.6s)</option>
+          </select>
+        </div>
+
+        <details style="background:var(--bg-dark); border:1px solid var(--border); border-radius:10px; padding:8px 10px; margin-bottom:12px;">
+          <summary style="font-size:0.82rem; font-weight:700; color:#38bdf8; cursor:pointer;">ℹ️ Come eseguire il test</summary>
+          <p id="athletic-test-desc" style="font-size:0.8rem; color:var(--text-muted); margin-top:6px; line-height:1.4;">
+            Indossa l'imbrago con il Nodo 8 acceso. Premi Avvia, resta fermo 1 secondo in piedi ed esegui un salto verticale esplosivo verso l'alto.
+          </p>
+        </details>
+
+        <div class="timer-card" style="padding:14px; margin-bottom:12px;">
+          <div id="test-main-value" class="clock-digits" style="font-size:3rem;">--.- cm</div>
+          <div id="test-status-text" class="pb-diff">Pronto per il test</div>
+          <div id="test-sub-metrics" style="display:flex; justify-content:space-around; margin-top:10px; font-size:0.8rem; color:var(--text-muted);">
+            <span>--</span>
+            <span>--</span>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <button id="btn-start-test" class="btn btn-success btn-large" style="flex:2;">🚀 AVVIA TEST</button>
+          <button id="btn-stop-test" class="btn btn-danger btn-large hidden" style="flex:1;">⏹️ STOP</button>
+        </div>
+
+        <button id="btn-save-test" class="btn btn-primary full-width hidden" style="margin-top:10px;">💾 SALVA TEST SU CLOUD</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>📊 Storico Test Atleta</h3>
+          <span style="font-size:0.78rem; color:var(--success); font-weight:700;">PB Test: <strong id="test-pb-display">--</strong></span>
+        </div>
+        <div id="athletic-tests-history" class="history-list">
+          <p class="empty-msg">Seleziona un atleta per vedere lo storico dei test.</p>
+        </div>
+      </div>
+    </main>
+    <!-- === FINE SEZIONE 6C: VISTA TEST ATLETICI (IMBRAGO IMU) === -->
+
+
+
+    <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 7 SCHEDE === -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-tab="tab-timer">⏱️ Speed</button>
       <button class="nav-btn" data-tab="tab-react">⚡ Reattiv.</button>
+      <button class="nav-btn" data-tab="tab-tests">🏋️ Test</button>
       <button class="nav-btn" data-tab="tab-races">🏆 Gare</button>
       <button class="nav-btn" data-tab="tab-analysis">📈 Analisi</button>
       <button class="nav-btn" data-tab="tab-video">🎬 Video</button>
       <button class="nav-btn" data-tab="tab-settings">⚙️ Impost.</button>
     </nav>
-    <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 6 SCHEDE === -->
+    <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 7 SCHEDE === -->
+
 
   </div>
   <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->

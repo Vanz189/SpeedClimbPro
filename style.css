@@ -703,7 +703,7 @@ th { color: var(--text-muted); font-size: 0.8rem; }
 }
 .nav-btn {
   flex: 1; background: none; border: none; color: var(--text-muted);
-  font-size: 0.72rem; font-weight: 700; cursor: pointer; padding: 0 2px;
+  font-size: 0.64rem; font-weight: 700; cursor: pointer; padding: 0 2px;
 }
 .nav-btn.active { color: var(--primary); border-top: 3px solid var(--primary); }
 
