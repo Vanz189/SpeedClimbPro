@@ -4353,7 +4353,8 @@ const ATHLETIC_TEST_DESCS = {
   "10": "Indossa l'imbrago con il Nodo 8 acceso. Premi Avvia, resta fermo 1 secondo in piedi ed esegui un salto verticale esplosivo verso l'alto (CMJ).",
   "11": "Esegui 5 balzi verticali consecutivi sul posto riducendo al minimo il tempo di contatto a terra per massimizzare l'indice di reattività RSI.",
   "12": "Appeso alla sbarra o al Campus Board, esegui una serie di trazioni esplosive massimali, poi premi STOP al termine della serie per vedere velocità e calo fatica.",
-  "13": "Posizionati in partenza con l'imbrago. Al segnale acustico esegui lo stacco esplosivo per misurare l'accelerazione del bacino nei primi 0.6 secondi."
+  "13": "Posizionati in partenza con l'imbrago. Al segnale acustico esegui lo stacco esplosivo per misurare l'accelerazione del bacino nei primi 0.6 secondi.",
+  "14": "Sali su un box (30-50cm) con l'imbrago. Premi Avvia, lasciati cadere a terra e rimbalza subito verso l'alto riducendo al minimo il tempo di contatto al suolo."
 };
 
 let currentPendingTestResult = null;
@@ -4377,9 +4378,10 @@ function resetTestDisplayUI() {
   if (saveBtn) saveBtn.classList.add("hidden");
   currentPendingTestResult = null;
 
-  if (mainEl) mainEl.textContent = (code === "10" || code === "11") ? "--.- cm" : (code === "12" ? "--.-- m/s" : "--.-- G");
+  if (mainEl) mainEl.textContent = (code === "10" || code === "11" || code === "14") ? "--.- cm" : (code === "12" ? "--.-- m/s" : "--.-- G");
   if (subEl) subEl.innerHTML = `<span>--</span><span>--</span>`;
 }
+
 
 const btnStartTestEl = document.getElementById("btn-start-test");
 const btnStopTestEl = document.getElementById("btn-stop-test");
@@ -4447,6 +4449,10 @@ function handleIncomingTestResult(msg) {
     labelName = "Esplosività Start"; unit = "G";
     if (mainEl) mainEl.textContent = `${v1.toFixed(2)} G`;
     if (subEl) subEl.innerHTML = `<span>⚡ Vel. 0.6s: <strong>${v2.toFixed(2)} m/s</strong></span><span>⏱️ Finestra: <strong>650 ms</strong></span>`;
+  } else if (tType === 5) {
+  labelName = "Drop Jump (Box)"; unit = "cm";
+  if (mainEl) mainEl.textContent = `${v1.toFixed(1)} cm`;
+  if (subEl) subEl.innerHTML = `<span>⏱️ Contatto: <strong>${Math.round(v2)} ms</strong></span><span>📈 RSI: <strong>${v3.toFixed(2)}</strong></span>`;
   }
 
   if (statusEl) statusEl.innerHTML = `<span class="pb-better">✅ ${labelName} rilevato!</span>`;
@@ -4522,7 +4528,7 @@ function renderAthleticTestsHistory() {
   }
 
   const bestVal = Math.max(...filtered.map(t => t.mainValue));
-  if (pbEl) pbEl.textContent = `${bestVal.toFixed(activeCode === "10" || activeCode === "11" ? 1 : 2)} ${filtered[0].unit}`;
+  if (pbEl) pbEl.textContent = `${bestVal.toFixed(activeCode === "10" || activeCode === "11" || activeCode === "14" ? 1 : 2)} ${filtered[0].unit}`;
 
   listEl.innerHTML = filtered.map(t => {
     const dt = new Date(t.timestamp);
@@ -4531,7 +4537,7 @@ function renderAthleticTestsHistory() {
     return `
       <div class="history-item">
         <div>
-          <strong>${t.mainValue.toFixed(activeCode === "10" || activeCode === "11" ? 1 : 2)} ${t.unit}</strong> (${t.testName})<br/>
+          <strong>${t.mainValue.toFixed(activeCode === "10" || activeCode === "11" || activeCode === "14" ? 1 : 2)} ${t.unit}</strong> (${t.testName})<br/>
           <small style="color:var(--text-muted)">${dateStr}</small>
         </div>
         <span style="font-size:0.78rem; color:var(--text-muted);">${t.v2.toFixed(2)} / ${t.v3.toFixed(2)}</span>
