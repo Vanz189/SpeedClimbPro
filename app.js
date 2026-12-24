@@ -1389,7 +1389,7 @@ function checkAltimeterHolds(alt) {
 
 
 
-// === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ 4x4, SEQUENZE EQUE & FLASH VISIVO ===
+// === INIZIO SEZIONE 8: GIOCHI REATTIVITÀ 5x5, SEQUENZE EQUE & FLASH VISIVO ===
 const REACT_GAME_DESCRIPTIONS = {
   classic: "Colpisci il pod verde il più velocemente possibile. Sequenza bilanciata: mai lo stesso pod due volte di fila e stesso numero di tocchi per ogni pod.",
   feint: "Colpisci solo quando il pod è VERDE. Se diventa ROSSO è una finta: non toccarlo e aspetta il prossimo (+1.0s di penalità se colpisci il rosso).",
@@ -1494,17 +1494,23 @@ function startReactionGame() {
   const repBtn = document.getElementById("btn-repeat-react");
   if (repBtn) repBtn.classList.add("hidden");
 
+  if (game === "word") {
+    targetWordChars = getSelectedWordArray();
+    targetWordIndex = 0;
+  }
+
+  const stepsNeeded = game === "word" ? targetWordChars.length + 2 : targetHits + 10;
   if (useRepeatSequence && lastGeneratedGameType === game && lastGeneratedFairDeck.length > 0) {
     fairNodeDeck = [...lastGeneratedFairDeck];
   } else {
-    fairNodeDeck = buildBalancedNodeSequence(activeNodes, targetHits + 10);
+    fairNodeDeck = buildBalancedNodeSequence(activeNodes, stepsNeeded);
     lastGeneratedFairDeck = [...fairNodeDeck];
     lastGeneratedGameType = game;
   }
   fairDeckIndex = 0;
   useRepeatSequence = false;
 
-  if (game === "classic" || game === "feint" || game === "arrows" || game === "oddone") {
+  if (game === "classic" || game === "feint" || game === "arrows" || game === "oddone" || game === "word") {
     timerInterval = setInterval(updateStandardClock, 16);
     nextReactionStep();
   } else if (game === "flash") {
@@ -1541,7 +1547,12 @@ function startReactionGame() {
 function nextReactionStep() {
   const game = document.getElementById("react-game-type").value;
   const targetHits = parseInt(document.getElementById("react-target-hits").value) || 15;
-  if (splits.length >= targetHits) return stopSession(true, false);
+
+  if (game === "word") {
+    if (targetWordIndex >= targetWordChars.length) return stopSession(true, false);
+  } else if (splits.length >= targetHits) {
+    return stopSession(true, false);
+  }
 
   sendEspCommand("ALL_OFF");
   resetNodesVisual();
@@ -1589,6 +1600,27 @@ function nextReactionStep() {
       setNodeVisual(otherId, "lit-yellow");
     });
     document.getElementById("react-status-text").textContent = "Trova il Cerchio Verde (O)!";
+  } else if (game === "word") {
+    const targetLetter = targetWordChars[targetWordIndex];
+    reactTargetColor = "G";
+    sendEspCommand(`SHAPE:${chosenNode}:G:${targetLetter}`);
+    setNodeVisual(chosenNode, "lit-green");
+
+    const progressHtml = targetWordChars.map((ch, idx) => {
+      if (idx < targetWordIndex) return `<span style="color:#22c55e;">${ch}</span>`;
+      if (idx === targetWordIndex) return `<span style="color:#facc15; text-decoration:underline; font-size:1.15rem;">[${ch}]</span>`;
+      return `<span style="color:#64748b;">${ch}</span>`;
+    }).join(" ");
+    document.getElementById("react-status-text").innerHTML = `Cerca: ${progressHtml}`;
+
+    const alphabetPool = "ABCDEFGHJKLMNPQRSTVWXYZ".split("").filter(c => c !== targetLetter);
+    const shuffledDecoys = alphabetPool.sort(() => Math.random() - 0.5);
+    let dIdx = 0;
+    activeNodes.filter(id => id !== chosenNode).forEach(otherId => {
+      const decoyChar = shuffledDecoys[dIdx++ % shuffledDecoys.length];
+      sendEspCommand(`SHAPE:${otherId}:B:${decoyChar}`);
+      setNodeVisual(otherId, "lit-blue");
+    });
   }
 }
 
@@ -1597,7 +1629,6 @@ function nextFlashRound() {
   resetNodesVisual();
   clearTimeout(flashTimerHandle);
 
-  // Numero pod accesi cresce col livello (da 1 fino al massimo dei pod attivi, max 6)
   const desiredCount = Math.min(6, activeNodes.length, Math.floor((flashLevel + 1) / 2));
   const shuffled = [...activeNodes].sort(() => Math.random() - 0.5).slice(0, desiredCount);
 
@@ -1616,7 +1647,6 @@ function nextFlashRound() {
     if (!isRunning) return;
     isFlashingNow = false;
     resetNodesVisual();
-    // Spegne LED ma arma tutti i pod in modalita' 'M' (buio)
     activeNodes.forEach(id => sendEspCommand(`LED:${id}:M`));
     reactStepStartTime = performance.now();
     document.getElementById("react-status-text").textContent = `Colpisci i ${desiredCount} pod illuminati!`;
@@ -1643,6 +1673,7 @@ function nextNumberRound() {
   });
   document.getElementById("react-status-text").textContent = `Colpisci in ordine: 1 → ${count}`;
 }
+
 function spawn1vs1Target(player) {
   const prevNode = player === "blue" ? vsNodeBlue : vsNodeYellow;
   const available = activeNodes.filter(id => id !== vsNodeBlue && id !== vsNodeYellow);
@@ -1754,6 +1785,36 @@ function handleReactionHit(nodeId, nowSec) {
     }
     renderSplitsTable();
     nextReactionStep();
+
+  } else if (game === "word") {
+    const reactionTime = (performance.now() - reactStepStartTime) / 1000;
+    const expectedLetter = targetWordChars[targetWordIndex];
+
+    if (nodeId === reactTargetNode) {
+      playBeep(760, 0.08);
+      splits.push({
+        index: splits.length + 1,
+        label: `🔤 Lettera "${expectedLetter}" (P${nodeId})`,
+        timeSec: nowSec,
+        deltaSec: reactionTime,
+        bpm: liveBpm
+      });
+      targetWordIndex++;
+      renderSplitsTable();
+      nextReactionStep();
+    } else {
+      playBeep(200, 0.3, "sawtooth");
+      splits.push({
+        index: splits.length + 1,
+        label: `❌ Lettera errata P${nodeId} (+1s)`,
+        timeSec: nowSec,
+        deltaSec: reactionTime + 1.0,
+        bpm: liveBpm
+      });
+      renderSplitsTable();
+      nextReactionStep();
+    }
+
 
   } else if (game === "flash") {
     if (isFlashingNow) return;
@@ -1950,7 +2011,7 @@ function startHeartRateRecovery(peakBpm) {
     if (sec <= 0) clearInterval(hrrInterval);
   }, 1000);
 }
-// === FINE SEZIONE 8: GIOCHI REATTIVITÀ 4x4, SEQUENZE EQUE & FLASH VISIVO ===
+// === FINE SEZIONE 8: GIOCHI REATTIVITÀ 5x5, SEQUENZE EQUE & FLASH VISIVO ===
 
 
 

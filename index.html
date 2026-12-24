@@ -204,7 +204,7 @@
     <main id="tab-react" class="tab-content">
       <div class="card">
         <div class="card-header">
-          <h3>⚡ Giochi di Reattività 4x4</h3>
+          <h3>⚡ Giochi di Reattività 5×5</h3>
         </div>
         <div class="form-row" style="margin-bottom:10px;">
           <label style="font-size:0.85rem; font-weight:700;">Modalità:</label>
@@ -215,6 +215,7 @@
             <option value="oddone">👁️ Trova l'Intruso (Cerchio vs Croci)</option>
             <option value="flash">📸 Flash Visivo Progressivo (1→6 Pod)</option>
             <option value="numbers">🔢 Sequenza Numerica (1 → 2 → 3 → 4)</option>
+            <option value="word">🔤 Componi la Parola (5×5)</option>
             <option value="1vs1">⚔️ Sfida 1 vs 1 (Blu vs Giallo - 30s)</option>
             <option value="memory">🧠 Sequenza Memoria (Simon)</option>
           </select>
@@ -228,6 +229,22 @@
             <option value="20">20 Tocchi</option>
             <option value="30">30 Tocchi</option>
           </select>
+        </div>
+
+        <div id="react-word-row" class="hidden" style="margin-bottom:10px;">
+          <div class="form-row">
+            <select id="react-word-preset" style="flex:1; margin-bottom:0;">
+              <option value="SPEED">SPEED</option>
+              <option value="CLIMB">CLIMB</option>
+              <option value="MONKEY">MONKEY</option>
+              <option value="TOP">TOP</option>
+              <option value="FAST">FAST</option>
+              <option value="POWER">POWER</option>
+              <option value="JUMP">JUMP</option>
+              <option value="CUSTOM">✏️ Parola Libera...</option>
+            </select>
+            <input type="text" id="react-word-custom" class="hidden" maxlength="10" placeholder="Scrivi parola (A-Z)" style="flex:1; margin-bottom:0; text-transform:uppercase;" />
+          </div>
         </div>
 
         <!-- Tendina Spiegazione Gioco -->
@@ -520,7 +537,7 @@
           </div>
           <p class="hint">Attive di default per pedana Start (GPIO 4) e piastra Top (GPIO 5).</p>
           <hr style="border:0; border-top:1px solid var(--border); margin:12px 0;" />
-          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Pod Reattività 4x4 Attivi (ID 2-7)</p>
+          <p style="font-weight:700; font-size:0.9rem; margin-bottom:6px;">Pod Reattività 5×5 Attivi (ID 2-7)</p>
           <p class="hint">Seleziona i pod collegati per i giochi di reattività:</p>
           <div id="active-nodes-config" class="checkbox-grid"></div>
         </div>
@@ -706,7 +723,6 @@
     </main>
     <!-- === FINE SEZIONE 6B: VISTA ANALISI VIDEO (COACH'S EYE) === -->
 
-
     <!-- === INIZIO SEZIONE 6C: VISTA TEST ATLETICI (IMBRAGO IMU) === -->
     <main id="tab-tests" class="tab-content">
       <div class="card">
@@ -721,7 +737,7 @@
             <option value="12">💪 Trazioni Esplosive / Campus</option>
             <option value="13">🚀 Esplosività Start (Primi 0.6s)</option>
             <option value="14">📦 Drop Jump (Caduta da Box • Contatto + Rimbalzo)</option>
-         </select>
+          </select>
         </div>
 
         <details style="background:var(--bg-dark); border:1px solid var(--border); border-radius:10px; padding:8px 10px; margin-bottom:12px;">
@@ -761,7 +777,6 @@
     <!-- === FINE SEZIONE 6C: VISTA TEST ATLETICI (IMBRAGO IMU) === -->
 
 
-
     <!-- === INIZIO SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 7 SCHEDE === -->
     <nav class="bottom-nav">
       <button class="nav-btn active" data-tab="tab-timer">⏱️ Speed</button>
@@ -773,7 +788,6 @@
       <button class="nav-btn" data-tab="tab-settings">⚙️ Impost.</button>
     </nav>
     <!-- === FINE SEZIONE 7: BARRA NAVIGAZIONE INFERIORE A 7 SCHEDE === -->
-
 
   </div>
   <!-- === INIZIO SEZIONE 8: MODALE NUOVO ATLETA === -->
