@@ -1598,9 +1598,9 @@ function nextReactionStep() {
     }
   } else if (game === "arrows") {
     const dirs = [
-      { code: "L", color: "B", cls: "lit-blue", label: "⬅️ Mano SX" },
-      { code: "R", color: "Y", cls: "lit-yellow", label: "➡️ Mano DX" },
-      { code: "U", color: "G", cls: "lit-green", label: "⬆️ Due Mani" }
+      { code: "<", color: "B", cls: "lit-blue", label: "⬅️ Mano SX" },
+      { code: ">", color: "Y", cls: "lit-yellow", label: "➡️ Mano DX" },
+      { code: "^", color: "G", cls: "lit-green", label: "⬆️ Due Mani" }
     ];
     const pick = dirs[Math.floor(Math.random() * dirs.length)];
     arrowCurrentDir = pick;
@@ -1610,11 +1610,11 @@ function nextReactionStep() {
     document.getElementById("react-status-text").textContent = `${pick.label} su P${chosenNode}`;
   } else if (game === "oddone") {
     reactTargetColor = "G";
-    sendEspCommand(`SHAPE:${chosenNode}:G:C`);
+    sendEspCommand(`SHAPE:${chosenNode}:G:#`);
     setNodeVisual(chosenNode, "lit-green");
 
     activeNodes.filter(id => id !== chosenNode).forEach(otherId => {
-      sendEspCommand(`SHAPE:${otherId}:Y:X`);
+      sendEspCommand(`SHAPE:${otherId}:Y:+`);
       setNodeVisual(otherId, "lit-yellow");
     });
     document.getElementById("react-status-text").textContent = "Trova il Cerchio Verde (O)!";
@@ -1631,7 +1631,7 @@ function nextReactionStep() {
     }).join(" ");
     document.getElementById("react-status-text").innerHTML = `Cerca: ${progressHtml}`;
 
-    const alphabetPool = "ABCDEFGHJKLMNPQRSTVWXYZ".split("").filter(c => c !== targetLetter);
+    const alphabetPool = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").filter(c => c !== targetLetter);
     const shuffledDecoys = alphabetPool.sort(() => Math.random() - 0.5);
     let dIdx = 0;
     activeNodes.filter(id => id !== chosenNode).forEach(otherId => {
