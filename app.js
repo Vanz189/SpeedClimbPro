@@ -562,12 +562,10 @@ document.getElementById("plate-start-type").addEventListener("change", (e) => {
   document.getElementById("plate-delay-sec").classList.toggle("hidden", !isDelayed);
 });
 
-document.getElementById("react-game-type").addEventListener("change", (e) => {
-  const isVs = e.target.value === "1vs1";
-  document.getElementById("vs-scoreboard").classList.toggle("hidden", !isVs);
-  document.getElementById("react-standard-display").classList.toggle("hidden", isVs);
-  document.getElementById("react-target-row").classList.toggle("hidden", isVs || e.target.value === "memory");
+document.getElementById("react-game-type").addEventListener("change", () => {
+  if (typeof updateReactGameUI === "function") updateReactGameUI();
 });
+
 
 const btnToggleBmp = document.getElementById("btn-toggle-bmp");
 if (btnToggleBmp) {
@@ -827,6 +825,13 @@ function handleEspNotification(event) {
       if (typeof handleIncomingTestResult === "function") {
         handleIncomingTestResult(msg);
       }
+    } else if (msg.startsWith("WIFI_LIST:")) {
+      if (typeof populateWifiOtaNetworks === "function") {
+        populateWifiOtaNetworks(msg.substring(10));
+      }
+    } else if (msg === "OTA_READY") {
+      const stOta = document.getElementById("ota-status-msg");
+      if (stOta) stOta.innerHTML = `<span style="color:#38bdf8;">✅ Schede in modalità Wi-Fi OTA! Ora carica dall'IDE Arduino.</span>`;
     }
   }
 }
@@ -1397,6 +1402,7 @@ const REACT_GAME_DESCRIPTIONS = {
   oddone: "Visione periferica: si accendono tutti i pod con una Croce (X), tranne uno solo con il Cerchio (O). Individua e colpisci l'intruso!",
   flash: "Lampo visivo progressivo (da 800ms fino a 120ms): osserva quali pod lampeggiano (da 1 fino a 6) e colpiscili al buio appena si spengono!",
   numbers: "Velocità cognitiva: si accendono fino a 4 pod con i numeri 1, 2, 3, 4. Colpiscili in ordine crescente il più rapido possibile.",
+  word: "Componi la parola: ad ogni step tutti i pod mostrano lettere diverse sulla matrice 5x5. Trova e colpisci la lettera evidenziata in ordine fino a completare la parola!",
   "1vs1": "Sfida diretta 30 secondi: il Giocatore 1 colpisce i pod BLU, il Giocatore 2 i pod GIALLI. Vince chi totalizza più tocchi!",
   memory: "Effetto Simon: osserva la sequenza di pod blu che si allunga di uno ad ogni livello e ripetila a memoria senza sbagliare."
 };
@@ -1406,16 +1412,19 @@ function updateReactGameUI() {
   if (!sel) return;
   const val = sel.value;
   const isVs = val === "1vs1";
-  const hideTarget = isVs || val === "memory" || val === "flash";
+  const isWord = val === "word";
+  const hideTarget = isVs || val === "memory" || val === "flash" || isWord;
 
   const vsBoard = document.getElementById("vs-scoreboard");
   const stdDisp = document.getElementById("react-standard-display");
   const tgtRow = document.getElementById("react-target-row");
+  const wordRow = document.getElementById("react-word-row");
   const descEl = document.getElementById("react-game-desc");
 
   if (vsBoard) vsBoard.classList.toggle("hidden", !isVs);
   if (stdDisp) stdDisp.classList.toggle("hidden", isVs);
   if (tgtRow) tgtRow.classList.toggle("hidden", hideTarget);
+  if (wordRow) wordRow.classList.toggle("hidden", !isWord);
   if (descEl) descEl.textContent = REACT_GAME_DESCRIPTIONS[val] || "";
 }
 
@@ -1425,7 +1434,6 @@ if (reactSelectEl) {
   updateReactGameUI();
 }
 
-// Generatore Sequenze Eque Anti-Fortuna + Ripeti Stessa Sequenza
 let fairNodeDeck = [];
 let fairDeckIndex = 0;
 let lastGeneratedFairDeck = [];
@@ -1473,17 +1481,27 @@ if (btnRepeatReact) {
     if (startBtn) startBtn.click();
   });
 }
+
 let arrowCurrentDir = null;
 let numberOrderNodes = [];
 let numberNextIndex = 0;
+let targetWordChars = [];
+let targetWordIndex = 0;
 
-// Stato gioco Flash Visivo Progressivo (1 -> 6 pod)
 let flashLevel = 1;
 let flashDurationMs = 800;
 let flashTargetsSet = new Set();
 let flashRemainingSet = new Set();
 let isFlashingNow = false;
 let flashTimerHandle = null;
+
+function getSelectedWordArray() {
+  const inputEl = document.getElementById("react-word-custom");
+  let raw = inputEl ? inputEl.value : "SPEED";
+  raw = (raw || "SPEED").toUpperCase().replace(/[^A-Z]/g, "");
+  return raw.length > 0 ? raw.split("") : ["S", "P", "E", "E", "D"];
+}
+
 
 function startReactionGame() {
   const game = document.getElementById("react-game-type").value;
@@ -2306,6 +2324,57 @@ window.deleteAthlete = async (id) => {
   await loadAthletes();
   alert("Atleta eliminato.");
 };
+// === GESTIONE SCANSIONE WI-FI & AGGIORNAMENTO WIRELESS OTA ===
+function populateWifiOtaNetworks(payload) {
+  const sel = document.getElementById("select-wifi-ota");
+  const st = document.getElementById("ota-status-msg");
+  const btnScan = document.getElementById("btn-scan-wifi-ota");
+  if (btnScan) btnScan.textContent = "🔍 Cerca Reti Wi-Fi";
+  if (!sel) return;
+
+  if (!payload || payload.trim().length === 0) {
+    sel.innerHTML = `<option value="">Nessuna rete trovata</option>`;
+    if (st) st.textContent = "Nessuna rete Wi-Fi rilevata intorno al Master.";
+    return;
+  }
+
+  const items = payload.split("|");
+  sel.innerHTML = items.map(item => {
+    const cleanSsid = item.replace(/\s*\(-?\d+\s*dBm\)\s*$/, "").trim();
+    return `<option value="${cleanSsid}">${item}</option>`;
+  }).join("");
+
+  if (st) st.innerHTML = `<span style="color:#22c55e;">✅ Trovate ${items.length} reti Wi-Fi. Seleziona e inserisci password.</span>`;
+}
+
+const btnScanWifiOta = document.getElementById("btn-scan-wifi-ota");
+if (btnScanWifiOta) {
+  btnScanWifiOta.addEventListener("click", async () => {
+    if (!espRxChar) return alert("Connetti prima l'ESP32 Master in alto!");
+    btnScanWifiOta.textContent = "⏳ Scansione...";
+    const st = document.getElementById("ota-status-msg");
+    if (st) st.textContent = "Ricerca reti Wi-Fi intorno al Master in corso...";
+    await sendEspCommand("WIFI_SCAN");
+  });
+}
+
+const btnStartWifiOta = document.getElementById("btn-start-wifi-ota");
+if (btnStartWifiOta) {
+  btnStartWifiOta.addEventListener("click", async () => {
+    if (!espRxChar) return alert("Connetti prima l'ESP32 Master in alto!");
+    const sel = document.getElementById("select-wifi-ota");
+    const passEl = document.getElementById("input-wifi-ota-pass");
+    const ssid = sel ? sel.value.trim() : "";
+    const pass = passEl ? passEl.value : "";
+
+    if (!ssid) return alert("Cerca e seleziona prima una rete Wi-Fi dal menu!");
+    if (!confirm(`Avviare l'aggiornamento wireless OTA su tutte le schede accese tramite "${ssid}"?\n\nNota: per tornare all'allenamento dopo l'aggiornamento basterà riavviare le schede.`)) return;
+
+    const st = document.getElementById("ota-status-msg");
+    if (st) st.innerHTML = `<span style="color:#facc15;">📡 Invio credenziali Wi-Fi a Master, Nodo 8 e Pod...</span>`;
+    await sendEspCommand(`OTA_START:${ssid}:${pass}`);
+  });
+}
 // === FINE SEZIONE 9: AGGIORNAMENTO UI E IMPOSTAZIONI HARDWARE ===
 
 
