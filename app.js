@@ -256,8 +256,8 @@ function readDominantTonePeak(analyser) {
   analyser.getByteFrequencyData(freqData);
 
   const binHz = audioCtx.sampleRate / analyser.fftSize;
-  const minBin = Math.max(1, Math.floor(250 / binHz));
-  const maxBin = Math.min(bufLen - 2, Math.ceil(3500 / binHz));
+  const minBin = Math.max(2, Math.floor(300 / binHz));
+  const maxBin = Math.min(bufLen - 3, Math.ceil(3500 / binHz));
 
   let peakVal = 0;
   let peakBin = 0;
@@ -272,10 +272,21 @@ function readDominantTonePeak(analyser) {
     }
   }
 
+  // Energia nei bin vicini (escluso il picco centrale +-1 bin): la musica/voce ha molta energia laterale, il beep no
+  let sideEnergy = 0;
+  let sideCount = 0;
+  for (let i = Math.max(minBin, peakBin - 12); i <= Math.min(maxBin, peakBin + 12); i++) {
+    if (Math.abs(i - peakBin) > 1) {
+      sideEnergy += freqData[i];
+      sideCount++;
+    }
+  }
+  const avgSide = sideCount > 0 ? (sideEnergy / sideCount) : 0;
   const avgNoise = energySum / (maxBin - minBin + 1);
-  // Rapporto segnale/rumore: isola solo toni puri elettronici ed esclude voci/applausi
+
   const snr = peakVal - avgNoise;
-  return { freq: peakBin * binHz, level: peakVal, snr };
+  const purity = peakVal - avgSide; // > 85 solo per toni elettronici puri (beep), basso per voci/musica
+  return { freq: peakBin * binHz, level: peakVal, snr, purity };
 }
 
 const btnLearnAcoustic = document.getElementById("btn-learn-acoustic");
@@ -296,6 +307,7 @@ if (btnLearnAcoustic) {
 
       const detected = [];
       let lastTriggerMs = 0;
+      let toneActive = false;
       const startLearnMs = performance.now();
 
       const learnLoop = () => {
@@ -305,11 +317,16 @@ if (btnLearnAcoustic) {
           stopAcousticMic();
           btnLearnAcoustic.textContent = "🎯 Impara Suono";
           updateAcousticUI();
-          return alert("⏱️ Tempo scaduto: non sono stati rilevati 3 beep consecutivi. Riprova avvicinando il telefono.");
+          return alert("⏱️ Tempo scaduto: non sono stati rilevati 3 beep elettronici puri. Avvicina il telefono al cicalino del timer.");
         }
 
-        const { freq, level, snr } = readDominantTonePeak(analyser);
-        if (level > 135 && snr > 55 && (now - lastTriggerMs) > 450) {
+        const { freq, level, snr, purity } = readDominantTonePeak(analyser);
+        const isPureBeepNow = (level > 155 && snr > 70 && purity > 80);
+
+        if (!isPureBeepNow) {
+          toneActive = false;
+        } else if (!toneActive && (now - lastTriggerMs) > 450) {
+          toneActive = true;
           lastTriggerMs = now;
           detected.push({ t: now / 1000, freq });
           btnLearnAcoustic.textContent = `⏹️ Ascolto (${detected.length}/3)...`;
@@ -317,7 +334,7 @@ if (btnLearnAcoustic) {
           if (detected.length >= 3) {
             const dt12 = detected[1].t - detected[0].t;
             const dt23 = detected[2].t - detected[1].t;
-            if (dt12 >= 0.4 && dt12 <= 2.5 && dt23 >= 0.4 && dt23 <= 2.5) {
+            if (dt12 >= 0.45 && dt12 <= 2.2 && dt23 >= 0.45 && dt23 <= 2.2) {
               acousticProfile = {
                 f1: detected[0].freq,
                 f2: detected[1].freq,
@@ -361,34 +378,42 @@ async function startAcousticStartListener() {
 
   let step = 0;
   let lastBeepSec = 0;
+  let wasSilentAfterBeep = true;
 
-  const isFreqMatch = (f, target) => Math.abs(f - target) <= Math.max(95, target * 0.16);
+  // Tolleranza stretta +-45 Hz per ignorare note musicali vicine
+  const isFreqMatch = (f, target) => Math.abs(f - target) <= 45;
 
   const listenLoop = () => {
     if (!isListeningAcousticStart) return;
     const nowSec = performance.now() / 1000;
-    const { freq, level, snr } = readDominantTonePeak(analyser);
+    const { freq, level, snr, purity } = readDominantTonePeak(analyser);
 
-    // Se passa troppo tempo dopo il Beep 1 o 2, azzera la sequenza
-    if (step === 1 && (nowSec - lastBeepSec) > (acousticProfile.dt12 + 0.45)) {
+    // Verifica che il segnale torni silenzioso tra un beep e l'altro (scarta musica continua)
+    const isPureBeepNow = (level > 155 && snr > 70 && purity > 80);
+    if (!isPureBeepNow) {
+      wasSilentAfterBeep = true;
+    }
+
+    if (step === 1 && (nowSec - lastBeepSec) > (acousticProfile.dt12 + 0.18)) {
       step = 0;
       document.getElementById("pb-diff").innerHTML = `<span style="color:#38bdf8">🎙️ In ascolto beep palestra (0/3)...</span>`;
-    } else if (step === 2 && (nowSec - lastBeepSec) > (acousticProfile.dt23 + 0.45)) {
+    } else if (step === 2 && (nowSec - lastBeepSec) > (acousticProfile.dt23 + 0.18)) {
       step = 0;
       document.getElementById("pb-diff").innerHTML = `<span style="color:#38bdf8">🎙️ In ascolto beep palestra (0/3)...</span>`;
     }
 
-    if (level > 130 && snr > 50 && (nowSec - lastBeepSec) > 0.35) {
+    if (isPureBeepNow && wasSilentAfterBeep && (nowSec - lastBeepSec) > 0.35) {
       if (step === 0 && isFreqMatch(freq, acousticProfile.f1)) {
         step = 1;
         lastBeepSec = nowSec;
+        wasSilentAfterBeep = false;
         document.getElementById("pb-diff").innerHTML = `<span style="color:#facc15">🟡 Beep 1 rilevato (Pronti)...</span>`;
-      } else if (step === 1 && isFreqMatch(freq, acousticProfile.f2) && Math.abs((nowSec - lastBeepSec) - acousticProfile.dt12) <= 0.30) {
+      } else if (step === 1 && isFreqMatch(freq, acousticProfile.f2) && Math.abs((nowSec - lastBeepSec) - acousticProfile.dt12) <= 0.12) {
         step = 2;
         lastBeepSec = nowSec;
+        wasSilentAfterBeep = false;
         document.getElementById("pb-diff").innerHTML = `<span style="color:#fb923c">🟠 Beep 2 rilevato (Attenti)...</span>`;
-      } else if (step === 2 && isFreqMatch(freq, acousticProfile.f3) && Math.abs((nowSec - lastBeepSec) - acousticProfile.dt23) <= 0.30) {
-        // 3° BEEP RILEVATO -> AVVIO IMMEDIATO SALITA!
+      } else if (step === 2 && isFreqMatch(freq, acousticProfile.f3) && Math.abs((nowSec - lastBeepSec) - acousticProfile.dt23) <= 0.12) {
         stopAcousticMic();
         triggerInstantRunStartFromAcoustic();
         return;
@@ -401,6 +426,7 @@ async function startAcousticStartListener() {
 }
 
 updateAcousticUI();
+
 // === FINE SEZIONE 4: AUDIO SYNTH, VOCE & START ACUSTICO (FFT) ===
 
 
