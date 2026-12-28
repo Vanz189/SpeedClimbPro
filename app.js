@@ -185,7 +185,6 @@ if (voiceToggleEl) {
   });
 }
 
-// Configurazione Start Acustico (Microfono Palestra)
 let acousticStartEnabled = localStorage.getItem("mst_acoustic_enabled") === "1";
 let acousticProfile = JSON.parse(localStorage.getItem("mst_acoustic_profile") || "null") || {
   f1: 440, f2: 440, f3: 880,
@@ -216,6 +215,7 @@ if (togAcousticEl) {
     localStorage.setItem("mst_acoustic_enabled", acousticStartEnabled ? "1" : "0");
   });
 }
+
 async function ensureMicAnalyser() {
   if (audioCtx.state === "suspended") await audioCtx.resume();
   if (micAnalyser && micStream && micStream.active) return micAnalyser;
@@ -272,7 +272,6 @@ function readDominantTonePeak(analyser) {
     }
   }
 
-  // Energia nei bin vicini (escluso il picco centrale +-1 bin): la musica/voce ha molta energia laterale, il beep no
   let sideEnergy = 0;
   let sideCount = 0;
   for (let i = Math.max(minBin, peakBin - 12); i <= Math.min(maxBin, peakBin + 12); i++) {
@@ -285,10 +284,9 @@ function readDominantTonePeak(analyser) {
   const avgNoise = energySum / (maxBin - minBin + 1);
 
   const snr = peakVal - avgNoise;
-  const purity = peakVal - avgSide; // > 85 solo per toni elettronici puri (beep), basso per voci/musica
+  const purity = peakVal - avgSide;
   return { freq: peakBin * binHz, level: peakVal, snr, purity };
 }
-
 const btnLearnAcoustic = document.getElementById("btn-learn-acoustic");
 if (btnLearnAcoustic) {
   btnLearnAcoustic.addEventListener("click", async () => {
@@ -380,7 +378,6 @@ async function startAcousticStartListener() {
   let lastBeepSec = 0;
   let wasSilentAfterBeep = true;
 
-  // Tolleranza stretta +-45 Hz per ignorare note musicali vicine
   const isFreqMatch = (f, target) => Math.abs(f - target) <= 45;
 
   const listenLoop = () => {
@@ -388,7 +385,6 @@ async function startAcousticStartListener() {
     const nowSec = performance.now() / 1000;
     const { freq, level, snr, purity } = readDominantTonePeak(analyser);
 
-    // Verifica che il segnale torni silenzioso tra un beep e l'altro (scarta musica continua)
     const isPureBeepNow = (level > 155 && snr > 70 && purity > 80);
     if (!isPureBeepNow) {
       wasSilentAfterBeep = true;
@@ -426,9 +422,7 @@ async function startAcousticStartListener() {
 }
 
 updateAcousticUI();
-
 // === FINE SEZIONE 4: AUDIO SYNTH, VOCE & START ACUSTICO (FFT) ===
-
 
 
 // === INIZIO SEZIONE 5: LOGIN E NAVIGAZIONE ===
@@ -918,6 +912,24 @@ function initHeartRateTraceAtStart() {
   }
 }
 
+async function verifyAllActiveNodesConnected(statusElementId) {
+  if (!espRxChar || activeNodes.length === 0) return [];
+  const stEl = document.getElementById(statusElementId);
+  if (stEl) stEl.textContent = "Verifica pulsanti...";
+
+  respondedPongNodes.clear();
+  await sendEspCommand("CHECK");
+  await new Promise(r => setTimeout(r, 380));
+
+  let missing = activeNodes.filter(id => !respondedPongNodes.has(id));
+  if (missing.length > 0) {
+    await sendEspCommand("CHECK");
+    await new Promise(r => setTimeout(r, 420));
+    missing = activeNodes.filter(id => !respondedPongNodes.has(id));
+  }
+  return missing;
+}
+
 const btnStartReact = document.getElementById("btn-start-react");
 if (btnStartReact) {
   btnStartReact.addEventListener("click", async () => {
@@ -932,18 +944,12 @@ if (btnStartReact) {
     renderSplitsTable();
     resetNodesVisual();
 
-    if (espRxChar) {
-      document.getElementById("react-status-text").textContent = "Verifica pulsanti...";
-      respondedPongNodes.clear();
-      await sendEspCommand("CHECK");
-      await new Promise(r => setTimeout(r, 450));
-      const missingNodes = activeNodes.filter(id => !respondedPongNodes.has(id));
-      if (missingNodes.length > 0) {
-        missingNodes.forEach(id => setNodeVisual(id, "lit-red"));
-        playBeep(220, 0.3, "sawtooth");
-        document.getElementById("react-status-text").textContent = "Errore connessione pulsanti!";
-        return;
-      }
+    const missingNodes = await verifyAllActiveNodesConnected("react-status-text");
+    if (missingNodes.length > 0) {
+      missingNodes.forEach(id => setNodeVisual(id, "lit-red"));
+      playBeep(220, 0.3, "sawtooth");
+      document.getElementById("react-status-text").textContent = `Errore connessione: ${missingNodes.map(id => "P" + id).join(", ")}`;
+      return;
     }
 
     btnStartReact.classList.add("hidden");
@@ -991,21 +997,15 @@ document.getElementById("btn-start").addEventListener("click", async () => {
   renderSplitsTable();
   resetNodesVisual();
 
-  if (espRxChar && activeNodes.length > 0) {
-    document.getElementById("pb-diff").textContent = "Verifica pulsanti...";
-    respondedPongNodes.clear();
-    await sendEspCommand("CHECK");
-    await new Promise(r => setTimeout(r, 450));
-
-    const missingNodes = activeNodes.filter(id => !respondedPongNodes.has(id));
-    if (missingNodes.length > 0) {
-      missingNodes.forEach(id => setNodeVisual(id, "lit-red"));
-      playBeep(220, 0.3, "sawtooth");
-      document.getElementById("pb-diff").textContent = "Errore connessione pulsanti!";
-      alert(`⚠️ Pulsanti non collegati: ${missingNodes.map(id => "P" + id).join(", ")}.\nControlla che siano accesi oppure disattivali in ⚙️ Impostazioni.`);
-      return;
-    }
+  const missingNodes = await verifyAllActiveNodesConnected("pb-diff");
+  if (missingNodes.length > 0) {
+    missingNodes.forEach(id => setNodeVisual(id, "lit-red"));
+    playBeep(220, 0.3, "sawtooth");
+    document.getElementById("pb-diff").textContent = "Errore connessione pulsanti!";
+    alert(`⚠️ Pulsanti non collegati: ${missingNodes.map(id => "P" + id).join(", ")}.\nControlla che siano accesi oppure disattivali in ⚙️ Impostazioni.`);
+    return;
   }
+
   if (speedSubMode === "sector_rep") {
     if (!altimeterEnabled && activeNodes.length < 2) {
       return alert("⚠️ Attiva almeno 2 pulsanti laser (oppure attiva BMP581) per usare Ripetizione Settore!");
@@ -1099,6 +1099,7 @@ document.getElementById("btn-start").addEventListener("click", async () => {
 
   await runOfficialIfscStartSequence(false);
 });
+
 
 async function runOfficialIfscStartSequence(withPlates) {
   officialBeepAbort = false;
