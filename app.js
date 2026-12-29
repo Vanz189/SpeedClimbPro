@@ -919,16 +919,22 @@ async function verifyAllActiveNodesConnected(statusElementId) {
 
   respondedPongNodes.clear();
   await sendEspCommand("CHECK");
-  await new Promise(r => setTimeout(r, 380));
 
-  let missing = activeNodes.filter(id => !respondedPongNodes.has(id));
-  if (missing.length > 0) {
-    await sendEspCommand("CHECK");
-    await new Promise(r => setTimeout(r, 420));
-    missing = activeNodes.filter(id => !respondedPongNodes.has(id));
+  for (let t = 0; t < 540; t += 60) {
+    await new Promise(r => setTimeout(r, 60));
+    if (activeNodes.every(id => respondedPongNodes.has(id))) return [];
   }
-  return missing;
+
+  // Secondo tentativo automatico se manca ancora qualcuno
+  await sendEspCommand("CHECK");
+  for (let t = 0; t < 540; t += 60) {
+    await new Promise(r => setTimeout(r, 60));
+    if (activeNodes.every(id => respondedPongNodes.has(id))) return [];
+  }
+
+  return activeNodes.filter(id => !respondedPongNodes.has(id));
 }
+
 
 const btnStartReact = document.getElementById("btn-start-react");
 if (btnStartReact) {
@@ -1500,6 +1506,8 @@ function getNextFairTargetNode() {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+
+
 const btnRepeatReact = document.getElementById("btn-repeat-react");
 if (btnRepeatReact) {
   btnRepeatReact.addEventListener("click", () => {
@@ -1765,6 +1773,7 @@ async function nextMemoryRound() {
 
 function handleReactionHit(nodeId, nowSec) {
   const game = document.getElementById("react-game-type").value;
+
 
   if (game === "classic" || game === "feint") {
     if (nodeId !== reactTargetNode) return;
